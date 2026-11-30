@@ -1,0 +1,19 @@
+[package]
+name = "plugin-log"
+version = "0.1.0"
+edition = "2024"
+description = "Log viewing for the desk shell: a read-only document kind that never loads the whole file"
+
+[dependencies]
+RustLogView = { path = "../.." }
+desk-shell = { path = "../desk-shell" }
+desk-ui = { path = "../desk-ui" }
+eframe = "0.31"
+egui = "0.31"
+rfd = "0.15"
+crossbeam-channel = "0.5"
+regex = "1"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

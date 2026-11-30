@@ -1,0 +1,12 @@
+[package]
+name = "edicore-render"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "RenderTarget abstraction, layer composition and decoration resolution for the edicore text editor engine"
+
+# Note: this crate must not depend on the `windows` crate (spec §2.2 / §11.4).
+# CI verifies this mechanically with `cargo tree -p edicore-render`.
+[dependencies]
+edicore-layout = { path = "../edicore-layout" }
+edicore-text = { path = "../edicore-text" }

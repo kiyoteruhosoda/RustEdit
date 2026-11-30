@@ -1,0 +1,55 @@
+begin
+fill_rect      x=0 y=0 w=40 h=16 c=#F0F0F0FF
+push_clip      x=40 y=0 w=428 h=16
+fill_rect      x=40 y=0 w=428 h=16 c=#F0F0F0FF
+draw_line      a=(40,12) b=(40,15) c=#808080FF kind=solid
+draw_line      a=(80,12) b=(80,15) c=#808080FF kind=solid
+draw_run       at=(120,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="10"
+draw_line      a=(160,12) b=(160,15) c=#808080FF kind=solid
+draw_run       at=(200,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="20"
+draw_line      a=(240,12) b=(240,15) c=#808080FF kind=solid
+draw_run       at=(280,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="30"
+draw_line      a=(320,12) b=(320,15) c=#808080FF kind=solid
+draw_run       at=(360,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="40"
+draw_line      a=(400,12) b=(400,15) c=#808080FF kind=solid
+draw_run       at=(440,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="50"
+pop_clip
+push_clip      x=0 y=16 w=40 h=144
+fill_rect      x=0 y=16 w=40 h=144 c=#F0F0F0FF
+draw_run       at=(28,16) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="1"
+draw_run       at=(28,32) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="2"
+draw_run       at=(28,48) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="3"
+draw_run       at=(28,64) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="4"
+pop_clip
+push_clip      x=468 y=0 w=12 h=160
+fill_rect      x=468 y=0 w=12 h=160 c=#E6E6E6FF
+fill_rect      x=468 y=0 w=12 h=160 c=#7878785A
+pop_clip
+push_clip      x=40 y=16 w=428 h=144
+fill_rect      x=40 y=16 w=428 h=144 c=#FFFFFFFF
+draw_run       at=(40,16) adv=[8] fg=#000000FF bg=- weight=normal italic=false deco=none text="a"
+draw_run       at=(72,16) adv=[8, 16, 8] fg=#000000FF bg=- weight=normal italic=false deco=none text="b　c"
+draw_run       at=(40,32) adv=[8] fg=#000000FF bg=- weight=normal italic=false deco=none text="d"
+draw_run       at=(40,48) adv=[8] fg=#000000FF bg=- weight=normal italic=false deco=none text="e"
+draw_run       at=(40,64) adv=[8] fg=#000000FF bg=- weight=normal italic=false deco=none text="f"
+draw_line      a=(49,24) b=(70,24) c=#A0A0A0FF kind=solid
+draw_line      a=(67,21) b=(70,24) c=#A0A0A0FF kind=solid
+draw_line      a=(67,27) b=(70,24) c=#A0A0A0FF kind=solid
+draw_line      a=(81,19) b=(94,19) c=#A0A0A0FF kind=dash
+draw_line      a=(81,28) b=(94,28) c=#A0A0A0FF kind=dash
+draw_line      a=(81,19) b=(81,28) c=#A0A0A0FF kind=dash
+draw_line      a=(94,19) b=(94,28) c=#A0A0A0FF kind=dash
+draw_line      a=(110,19) b=(110,24) c=#A0A0A0FF kind=solid
+draw_line      a=(105,24) b=(110,24) c=#A0A0A0FF kind=solid
+draw_line      a=(108,21) b=(105,24) c=#A0A0A0FF kind=solid
+draw_line      a=(108,27) b=(105,24) c=#A0A0A0FF kind=solid
+draw_line      a=(52,35) b=(52,45) c=#A0A0A0FF kind=solid
+draw_line      a=(49,42) b=(52,45) c=#A0A0A0FF kind=solid
+draw_line      a=(55,42) b=(52,45) c=#A0A0A0FF kind=solid
+draw_line      a=(49,56) b=(54,56) c=#A0A0A0FF kind=solid
+draw_line      a=(52,53) b=(49,56) c=#A0A0A0FF kind=solid
+draw_line      a=(52,59) b=(49,56) c=#A0A0A0FF kind=solid
+draw_rect      x=49 y=66 w=6 h=12 c=#A0A0A0FF width=1
+draw_line      a=(51,72) b=(52,72) c=#A0A0A0FF kind=solid
+pop_clip
+end            dirty=[x=0 y=0 w=480 h=160]

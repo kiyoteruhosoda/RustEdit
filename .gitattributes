@@ -1,0 +1,6 @@
+# Pin the draw-command golden files to LF.
+#
+# If a Windows checkout (core.autocrlf=true) converts them to CRLF, they no longer
+# match the generated output (LF). A line-by-line comparison drops the `\r` and makes
+# every line look equal, so the failure is hard to diagnose.
+crates/edicore-render/tests/golden/*.txt text eol=lf

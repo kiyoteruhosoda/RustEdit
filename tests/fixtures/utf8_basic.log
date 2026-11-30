@@ -1,0 +1,7 @@
+INFO: application started
+ERROR: timeout connecting to server
+WARN: retry attempt 1
+INFO: connection restored
+ERROR: disk full
+DEBUG: cache hit
+INFO: request completed

@@ -1,0 +1,13 @@
+[package]
+name = "edicore-view"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Caret, selection, editing commands, clipboard and IME state for the edicore text editor engine"
+
+# Note: this crate must not depend on the `windows` crate (spec §2.2).
+# Platform-specific input is translated into ViewCommand by edicore-win32.
+[dependencies]
+edicore-layout = { path = "../edicore-layout" }
+edicore-render = { path = "../edicore-render" }
+edicore-text = { path = "../edicore-text" }

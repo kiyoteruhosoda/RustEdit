@@ -1,0 +1,36 @@
+begin
+fill_rect      x=0 y=0 w=40 h=16 c=#F0F0F0FF
+push_clip      x=40 y=0 w=428 h=16
+fill_rect      x=40 y=0 w=428 h=16 c=#F0F0F0FF
+draw_line      a=(40,12) b=(40,15) c=#808080FF kind=solid
+draw_line      a=(80,12) b=(80,15) c=#808080FF kind=solid
+draw_run       at=(120,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="10"
+draw_line      a=(160,12) b=(160,15) c=#808080FF kind=solid
+draw_run       at=(200,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="20"
+draw_line      a=(240,12) b=(240,15) c=#808080FF kind=solid
+draw_run       at=(280,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="30"
+draw_line      a=(320,12) b=(320,15) c=#808080FF kind=solid
+draw_run       at=(360,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="40"
+draw_line      a=(400,12) b=(400,15) c=#808080FF kind=solid
+draw_run       at=(440,0) adv=[8, 8] fg=#808080FF bg=- weight=normal italic=false deco=none text="50"
+pop_clip
+push_clip      x=0 y=16 w=40 h=144
+fill_rect      x=0 y=16 w=40 h=144 c=#F0F0F0FF
+draw_run       at=(28,16) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="1"
+draw_run       at=(28,32) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="2"
+draw_run       at=(28,48) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="3"
+draw_run       at=(28,64) adv=[8] fg=#808080FF bg=- weight=normal italic=false deco=none text="4"
+pop_clip
+push_clip      x=468 y=0 w=12 h=160
+fill_rect      x=468 y=0 w=12 h=160 c=#E6E6E6FF
+fill_rect      x=468 y=0 w=12 h=160 c=#7878785A
+pop_clip
+push_clip      x=40 y=16 w=428 h=144
+fill_rect      x=40 y=16 w=428 h=144 c=#FFFFFFFF
+draw_run       at=(40,16) adv=[8, 8] fg=#000000FF bg=- weight=normal italic=false deco=none text="ab"
+draw_run       at=(72,16) adv=[16, 16] fg=#000000FF bg=- weight=normal italic=false deco=none text="あい"
+draw_run       at=(136,16) adv=[8] fg=#000000FF bg=- weight=normal italic=false deco=none text="c"
+draw_run       at=(40,32) adv=[16, 16, 16, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8] fg=#000000FF bg=- weight=normal italic=false deco=none text="日本語 mixed 123"
+draw_run       at=(40,48) adv=[16, 8, 16, 8] fg=#000000FF bg=- weight=normal italic=false deco=none text="🎉x×y"
+pop_clip
+end            dirty=[x=0 y=0 w=480 h=160]

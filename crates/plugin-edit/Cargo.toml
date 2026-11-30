@@ -1,0 +1,25 @@
+[package]
+name = "plugin-edit"
+version = "0.1.0"
+edition = "2024"
+description = "Text editing for the desk shell: a document kind built on edicore, and the features around it"
+
+[dependencies]
+desk-shell = { path = "../desk-shell" }
+desk-ui = { path = "../desk-ui" }
+edicore-layout = { path = "../edicore-layout" }
+edicore-render = { path = "../edicore-render" }
+edicore-syntax = { path = "../edicore-syntax" }
+edicore-text = { path = "../edicore-text" }
+edicore-view = { path = "../edicore-view" }
+eframe = "0.31"
+egui = "0.31"
+chardetng = "0.1"
+encoding_rs = "0.8"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+
+[dev-dependencies]
+tempfile = "3"

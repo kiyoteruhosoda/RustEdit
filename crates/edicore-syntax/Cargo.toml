@@ -1,0 +1,17 @@
+[package]
+name = "edicore-syntax"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Asynchronous syntax highlighting worker for the edicore text editor engine"
+
+[features]
+default = []
+# Incremental syntax parsing with tree-sitter. The grammar (Language) and
+# highlight query are supplied by the user (each grammar lives in its own crate).
+tree-sitter = ["dep:tree-sitter"]
+
+[dependencies]
+edicore-render = { path = "../edicore-render" }
+edicore-text = { path = "../edicore-text" }
+tree-sitter = { version = "0.25", optional = true }

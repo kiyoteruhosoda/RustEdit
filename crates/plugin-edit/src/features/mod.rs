@@ -1,0 +1,13 @@
+pub mod active_line;
+pub mod disk_changes;
+pub mod edit;
+pub mod external;
+pub mod find;
+pub mod goto;
+pub mod log_syntax;
+pub mod paper_bands;
+pub mod recovery;
+pub mod stats;
+pub mod text_tools;
+pub mod whitespace;
+pub mod workspace;

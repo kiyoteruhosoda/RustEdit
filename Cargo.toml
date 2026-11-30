@@ -1,0 +1,59 @@
+[workspace]
+members = [
+    "crates/edicore-text",
+    "crates/edicore-layout",
+    "crates/edicore-render",
+    "crates/edicore-view",
+    "crates/edicore-d2d",
+    "crates/edicore-win32",
+    "crates/edicore-syntax",
+    "crates/desk-ui",
+    "crates/desk-shell",
+    "crates/plugin-edit",
+    "crates/rustedit",
+    "crates/plugin-log",
+]
+
+[package]
+name = "RustLogView"
+version = "0.3.0"
+edition = "2024"
+description = "大容量ログファイルを高速に閲覧・検索・抽出する GUI ログビューア"
+repository = "https://github.com/kiyoteruhosoda/RustEdit"
+license = "MIT"
+readme = "README.md"
+keywords = ["log", "viewer", "gui", "search"]
+categories = ["command-line-utilities", "gui"]
+
+[lib]
+name = "rust_log_view"
+path = "src/lib.rs"
+
+[dependencies]
+# Encoding detection and conversion
+encoding_rs         = "0.8"
+chardetng           = "0.1"
+
+# Search
+regex               = "1"
+aho-corasick        = "1"
+
+# Index cache (SQLite, bundled - no external DLL)
+rusqlite            = { version = "0.43", features = ["bundled"] }
+
+# Serialization / export
+serde               = { version = "1", features = ["derive"] }
+serde_json          = "1"
+time                = { version = "0.3.47", default-features = false, features = ["std"] }
+csv                 = "1"
+
+# Fast hashing for cache validation
+xxhash-rust         = { version = "0.8", features = ["xxh3"] }
+
+# Error handling
+thiserror           = "2"
+
+# Thread communication (cancellable search)
+crossbeam-channel   = "0.5"
+
+tempfile            = "3"

@@ -1,0 +1,91 @@
+name: CI
+
+# This repository is generated from a private one; changes are made there and exported here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  quality-gate:
+    name: quality-gate (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: "1.98"
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+
+      - name: clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: build (all targets)
+        run: cargo build --workspace --all-targets
+
+      - name: test
+        run: cargo test --workspace
+
+      # The platform-independent edicore crates must not depend on windows/winapi crates, or they
+      # could no longer be unit tested without a real machine (edicore spec §2.2 / §11.4).
+      - name: edicore dependency boundary (platform-independent crates)
+        run: |
+          for crate in edicore-text edicore-layout edicore-render edicore-view edicore-syntax; do
+            cargo tree -p "$crate" -e normal --target all --prefix none > "/tmp/$crate-deps.txt"
+            if awk '{print $1}' "/tmp/$crate-deps.txt" | grep -qE '^(windows([-_]|$)|winapi)'; then
+              echo "::error::$crate must not depend on windows/winapi crates (spec §2.2 / §11.4)"
+              cat "/tmp/$crate-deps.txt"
+              exit 1
+            fi
+          done
+
+  # Links the Windows-only crates, opens a window and presents a Direct2D frame (WARP, no GPU).
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: build (all targets)
+        run: cargo build --workspace --all-targets --all-features
+
+      # The window and the clipboard are process-wide, so run single-threaded.
+      - name: test
+        run: cargo test --workspace --all-features -- --test-threads=1
+
+      - name: build (release)
+        run: cargo build --release -p rustedit
+
+      - name: Keep rustedit.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustedit-windows
+          path: target/release/rustedit.exe
+          retention-days: 14

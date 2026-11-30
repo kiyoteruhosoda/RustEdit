@@ -1,0 +1,19 @@
+[package]
+name = "edicore-layout"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Character width, line wrapping and layout snapshots for the edicore text editor engine"
+
+[dependencies]
+edicore-text = { path = "../edicore-text" }
+unicode-width = "0.2"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+proptest = "1"
+
+[[bench]]
+name = "incremental_layout"
+harness = false

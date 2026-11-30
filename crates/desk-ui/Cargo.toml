@@ -1,0 +1,13 @@
+[package]
+name = "desk-ui"
+version = "0.1.0"
+edition = "2024"
+description = "Palette, fonts and small widgets shared by the desktop apps in this repository"
+
+[dependencies]
+egui = "0.31"
+# Phosphor icons (MIT): the toolbar's pictures.
+egui-phosphor = "0.9"
+# Reads the faces' vertical metrics to line up their baselines.
+ab_glyph = "0.2"
+
