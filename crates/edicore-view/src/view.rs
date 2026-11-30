@@ -568,16 +568,43 @@ impl EditorView {
 
     // ---- Clipboard ---------------------------------------------------------
 
+    /// What Copy and Cut act on: the selection, or with none, the caret's whole line
+    /// (the same range as selecting the line from the gutter, VS Code style).
+    fn clipboard_range(&self) -> Option<(LogicalPos, LogicalPos)> {
+        let (start, end) = self
+            .selection()
+            .unwrap_or_else(|| self.whole_line(self.caret().pos.line));
+        (start != end).then_some((start, end))
+    }
+
+    /// The whole of `line` with its line break; the last line has none.
+    fn whole_line(&self, line: LogicalLine) -> (LogicalPos, LogicalPos) {
+        let start = LogicalPos {
+            line,
+            byte: ByteOffset(0),
+        };
+        let end = if line.0 + 1 < self.doc.line_count() {
+            LogicalPos {
+                line: LogicalLine(line.0 + 1),
+                byte: ByteOffset(0),
+            }
+        } else {
+            self.line_end(line)
+        };
+        (start, end)
+    }
+
     fn copy(&mut self, clipboard: &mut dyn Clipboard) -> Result<CommandOutcome, ViewError> {
-        let Some(text) = self.selected_text() else {
+        let Some((start, end)) = self.clipboard_range() else {
             return Ok(CommandOutcome::default());
         };
+        let text = self.text_between(start, end);
         clipboard.set_text(&text).map_err(ViewError::Clipboard)?;
         Ok(CommandOutcome::default())
     }
 
     fn cut(&mut self, clipboard: &mut dyn Clipboard) -> Result<CommandOutcome, ViewError> {
-        let Some((start, end)) = self.selection() else {
+        let Some((start, end)) = self.clipboard_range() else {
             return Ok(CommandOutcome::default());
         };
         let text = self.text_between(start, end);
@@ -832,18 +859,9 @@ impl EditorView {
 
     fn select_line_at(&mut self, at: ClientPos) -> CommandOutcome {
         let pos = self.hit_test(at);
-        let mut caret = Caret::at(if pos.line.0 + 1 < self.doc.line_count() {
-            LogicalPos {
-                line: LogicalLine(pos.line.0 + 1),
-                byte: ByteOffset(0),
-            }
-        } else {
-            self.line_end(pos.line)
-        });
-        caret.anchor = Some(LogicalPos {
-            line: pos.line,
-            byte: ByteOffset(0),
-        });
+        let (start, end) = self.whole_line(pos.line);
+        let mut caret = Caret::at(end);
+        caret.anchor = Some(start);
         self.set_primary(caret);
         self.invalidate(Invalidation::All(FullRedrawReason::LayoutRebuilt));
         CommandOutcome {

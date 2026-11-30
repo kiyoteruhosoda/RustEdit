@@ -145,6 +145,53 @@ fn cut_removes_selection() {
     assert!(view.selection().is_none());
 }
 
+/// With nothing selected, Copy and Cut take the caret's whole line, line break included,
+/// the same as selecting that line; the last line has no break to take.
+#[test]
+fn copy_and_cut_without_selection_take_the_whole_line() {
+    let mut view = view_of("one\ntwo\nthree");
+    let mut clip = MemoryClipboard::new();
+
+    // Caret at the start of the first line.
+    run(&mut view, &mut clip, &[ViewCommand::Copy]);
+    assert_eq!(clip.contents(), "one\n");
+    assert_eq!(view.document().to_string(), "one\ntwo\nthree");
+
+    // Anywhere on the line works, and Cut removes the line with its break.
+    run(
+        &mut view,
+        &mut clip,
+        &[
+            mv(Motion::LineDown),
+            mv(Motion::CharRight),
+            ViewCommand::Cut,
+        ],
+    );
+    assert_eq!(clip.contents(), "two\n");
+    assert_eq!(view.document().to_string(), "one\nthree");
+
+    // The last line.
+    run(
+        &mut view,
+        &mut clip,
+        &[mv(Motion::DocEnd), ViewCommand::Cut],
+    );
+    assert_eq!(clip.contents(), "three");
+    assert_eq!(view.document().to_string(), "one\n");
+
+    // An empty last line leaves the clipboard alone.
+    run(
+        &mut view,
+        &mut clip,
+        &[mv(Motion::DocEnd), ViewCommand::Copy],
+    );
+    assert_eq!(clip.contents(), "three");
+
+    // One Ctrl+Z brings the line back.
+    run(&mut view, &mut clip, &[ViewCommand::Undo]);
+    assert_eq!(view.document().to_string(), "one\nthree");
+}
+
 /// Typing with a selection replaces the selection.
 #[test]
 fn typing_replaces_selection() {
