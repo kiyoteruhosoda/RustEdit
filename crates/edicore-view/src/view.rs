@@ -45,6 +45,8 @@ pub struct EditorView {
     carets: Vec<Caret>,
     overwrite: bool,
     invalidation: InvalidationSet,
+    /// Set by a click on the line numbers: the line a drag selects whole lines from.
+    line_drag: Option<LogicalLine>,
 }
 
 impl EditorView {
@@ -75,6 +77,7 @@ impl EditorView {
             })],
             overwrite: false,
             invalidation: InvalidationSet::new(),
+            line_drag: None,
         };
         view.invalidate(Invalidation::All(FullRedrawReason::LayoutRebuilt));
         view
@@ -256,12 +259,20 @@ impl EditorView {
             ViewCommand::Delete(unit) => self.delete(*unit),
             ViewCommand::Move { motion, select } => self.move_caret(*motion, *select),
             ViewCommand::ClickAt { at, select } => {
-                let pos = self.hit_test(*at);
-                self.set_caret_logical(pos, *select)
+                if self.on_line_numbers(*at) {
+                    self.click_line_number(*at, *select)
+                } else {
+                    self.line_drag = None;
+                    let pos = self.hit_test(*at);
+                    self.set_caret_logical(pos, *select)
+                }
             }
             ViewCommand::DragTo { at } => {
                 let pos = self.hit_test(*at);
-                self.set_caret_logical(pos, true)
+                match self.line_drag {
+                    Some(from) => self.select_lines(from, pos.line),
+                    None => self.set_caret_logical(pos, true),
+                }
             }
             ViewCommand::GoToLayoutPos { at, select } => {
                 let pos = self.snapshot.to_logical(*at);
@@ -859,9 +870,42 @@ impl EditorView {
 
     fn select_line_at(&mut self, at: ClientPos) -> CommandOutcome {
         let pos = self.hit_test(at);
-        let (start, end) = self.whole_line(pos.line);
-        let mut caret = Caret::at(end);
-        caret.anchor = Some(start);
+        self.select_lines(pos.line, pos.line)
+    }
+
+    /// Whether `at` is on the line numbers (the gutter left of the text).
+    fn on_line_numbers(&self, at: ClientPos) -> bool {
+        let gutter = self.viewport.gutter_rect();
+        gutter.w > 0 && at.x >= gutter.x && at.x < gutter.x + gutter.w && at.y >= gutter.y
+    }
+
+    /// A click on a line number selects that whole line (VS Code style); with Shift it
+    /// extends the selection by whole lines. Dragging from there keeps selecting lines.
+    fn click_line_number(&mut self, at: ClientPos, extend: bool) -> CommandOutcome {
+        let line = self.hit_test(at).line;
+        let from = if extend {
+            self.line_drag.unwrap_or_else(|| {
+                let caret = self.caret();
+                caret.anchor.unwrap_or(caret.pos).line
+            })
+        } else {
+            line
+        };
+        self.line_drag = Some(from);
+        self.select_lines(from, line)
+    }
+
+    /// Selects lines `from` through `to`, whole and with their line breaks. The caret goes
+    /// to the `to` end, so dragging upward leaves it at the top.
+    fn select_lines(&mut self, from: LogicalLine, to: LogicalLine) -> CommandOutcome {
+        let (top, _) = self.whole_line(from.min(to));
+        let (_, bottom) = self.whole_line(from.max(to));
+        let mut caret = if to < from {
+            Caret::at(top)
+        } else {
+            Caret::at(bottom)
+        };
+        caret.anchor = Some(if to < from { bottom } else { top });
         self.set_primary(caret);
         self.invalidate(Invalidation::All(FullRedrawReason::LayoutRebuilt));
         CommandOutcome {

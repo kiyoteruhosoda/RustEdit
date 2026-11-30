@@ -765,3 +765,63 @@ fn unindent_without_a_selection_works_on_the_caret_line() {
         .unwrap();
     assert!(!outcome.edited);
 }
+
+/// Where a click on line `line` lands: on the line numbers, or in the text.
+fn line_point(view: &EditorView, line: i32, on_numbers: bool) -> ClientPos {
+    let vp = view.viewport();
+    let x = if on_numbers { 4 } else { vp.gutter_width + 10 };
+    ClientPos {
+        x,
+        y: vp.ruler_height + line * vp.metrics.line_height + 1,
+    }
+}
+
+/// A click on a line number selects that whole line; dragging from there selects whole
+/// lines either way, and Shift+click extends by whole lines. A click in the text is a
+/// plain click again.
+#[test]
+fn clicking_line_numbers_selects_whole_lines() {
+    let mut view = view_of("one\ntwo\nthree\nfour");
+    let mut clip = MemoryClipboard::new();
+
+    let at = line_point(&view, 1, true);
+    run(
+        &mut view,
+        &mut clip,
+        &[ViewCommand::ClickAt { at, select: false }],
+    );
+    assert_eq!(view.selected_text().as_deref(), Some("two\n"));
+
+    // Drag down onto the last line (no line break there).
+    let at = line_point(&view, 3, true);
+    run(&mut view, &mut clip, &[ViewCommand::DragTo { at }]);
+    assert_eq!(view.selected_text().as_deref(), Some("two\nthree\nfour"));
+
+    // Drag back above the start: the line clicked first stays in.
+    let at = line_point(&view, 0, false);
+    run(&mut view, &mut clip, &[ViewCommand::DragTo { at }]);
+    assert_eq!(view.selected_text().as_deref(), Some("one\ntwo\n"));
+    assert_eq!(view.caret().pos.line, LogicalLine(0));
+
+    // Shift+click on another number extends from the first line.
+    let at = line_point(&view, 2, true);
+    run(
+        &mut view,
+        &mut clip,
+        &[ViewCommand::ClickAt { at, select: true }],
+    );
+    assert_eq!(view.selected_text().as_deref(), Some("two\nthree\n"));
+
+    // A click in the text puts the caret there, and a drag selects characters again.
+    let at = line_point(&view, 0, false);
+    run(
+        &mut view,
+        &mut clip,
+        &[ViewCommand::ClickAt { at, select: false }],
+    );
+    assert!(view.selection().is_none());
+    let at = line_point(&view, 1, false);
+    run(&mut view, &mut clip, &[ViewCommand::DragTo { at }]);
+    let text = view.selected_text().unwrap_or_default();
+    assert!(!text.ends_with('\n'), "{text:?}");
+}
