@@ -1407,3 +1407,86 @@ fn an_untitled_tab_typed_in_and_emptied_again_is_not_unsaved() {
     // Nothing to ask about on closing, so Restart to update goes ahead.
     assert!(!app.text().is_dirty());
 }
+
+fn preedit(text: &str) -> Event {
+    Event::Ime(egui::ImeEvent::Preedit(text.to_string()))
+}
+
+fn ime_commit(text: &str) -> Event {
+    Event::Ime(egui::ImeEvent::Commit(text.to_string()))
+}
+
+/// A click while the IME is composing commits the composition where it was typed, not where
+/// the click puts the caret; the IME committing the same text afterwards is not typed again.
+#[test]
+fn a_click_commits_the_composition_where_it_was_typed() {
+    let mut app = App::new();
+    app.text().replace_all_text("abc\ndef");
+    app.text().select(at(0, 1), at(0, 1));
+    app.frame();
+    app.frame_with(vec![preedit("日本")], Modifiers::NONE);
+    assert_eq!(app.text().preedit(), "日本");
+
+    let inside = pos2(600.0, 400.0);
+    app.frame_with(vec![Event::PointerMoved(inside)], Modifiers::NONE);
+    app.frame_with(vec![pointer_button(inside, true)], Modifiers::NONE);
+    app.frame_with(vec![pointer_button(inside, false)], Modifiers::NONE);
+    let text = |app: &mut App| app.text().view().document().to_string();
+    assert_eq!(text(&mut app), "a日本bc\ndef");
+    assert_eq!(app.text().preedit(), "");
+
+    app.frame_with(vec![ime_commit("日本")], Modifiers::NONE);
+    assert_eq!(text(&mut app), "a日本bc\ndef");
+
+    // A new composition after that is typed as usual, at the caret.
+    app.text().select(at(1, 0), at(1, 0));
+    app.frame();
+    app.frame_with(vec![preedit("語"), ime_commit("語")], Modifiers::NONE);
+    assert_eq!(text(&mut app), "a日本bc\n語def");
+}
+
+/// Leaving the window or the tab while composing commits the composition in that document.
+#[test]
+fn leaving_the_window_or_tab_commits_the_composition() {
+    let mut app = App::new();
+    app.text().replace_all_text("abc");
+    app.text().select(at(0, 3), at(0, 3));
+    app.frame();
+    app.frame_with(vec![preedit("窓")], Modifiers::NONE);
+    // Another window in front: egui reads that from the input's `focused`.
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 800.0))),
+        focused: false,
+        events: vec![Event::WindowFocused(false)],
+        ..RawInput::default()
+    };
+    let shell = &mut app.shell;
+    let _ = app.ctx.run(input, |ctx| shell.frame(ctx));
+    assert_eq!(app.text().view().document().to_string(), "abc窓");
+    assert_eq!(app.text().preedit(), "");
+    app.frame();
+
+    let first = app.write("first.txt", "one");
+    let second = app.write("second.txt", "two");
+    app.open(&first);
+    app.open(&second);
+    app.frame();
+    app.text().select(at(0, 0), at(0, 0));
+    app.frame();
+    app.frame_with(vec![preedit("札")], Modifiers::NONE);
+    app.press(Key::Tab, Modifiers::COMMAND);
+    app.frame();
+    app.frame();
+    assert_ne!(app.shell.active_title().as_deref(), Some("second.txt"));
+    // What was composed stays in the tab it was typed in, not the one now in front.
+    let front = app.text().view().document().to_string();
+    assert!(!front.contains('札'), "{front}");
+    for _ in 0..4 {
+        if app.shell.active_title().as_deref() == Some("second.txt") {
+            break;
+        }
+        app.press(Key::Tab, Modifiers::COMMAND);
+    }
+    assert_eq!(app.text().view().document().to_string(), "札two");
+    assert_eq!(app.text().preedit(), "");
+}

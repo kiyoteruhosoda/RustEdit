@@ -96,6 +96,12 @@ pub struct TextDocument {
     disk_question: Option<SystemTime>,
     open_warning: Option<String>,
     preedit: String,
+    /// Composing text this document committed itself (on a click, or on leaving the tab or
+    /// window). If the IME still commits the same text before composing anything new, it is
+    /// dropped rather than typed twice.
+    taken_preedit: Option<String>,
+    /// The egui pass this document was last drawn in, to notice its tab being left.
+    shown_pass: u64,
     wheel_rows: f32,
     wheel_cols: f32,
     /// Rows and columns a selection drag past the text's edge has yet to
@@ -250,6 +256,8 @@ impl TextDocument {
             disk_question: None,
             open_warning: None,
             preedit: String::new(),
+            taken_preedit: None,
+            shown_pass: 0,
             wheel_rows: 0.0,
             wheel_cols: 0.0,
             drag_rows: 0.0,
@@ -393,6 +401,24 @@ impl TextDocument {
         self.encoding
     }
 
+    /// Text being composed by the IME and not yet in the document.
+    pub fn preedit(&self) -> &str {
+        &self.preedit
+    }
+
+    /// Commit what the IME is composing where the caret is now, and have the IME drop it.
+    /// Called before a click moves the caret, and when the tab or window is left, so the
+    /// composition stays where it was typed.
+    pub fn commit_preedit(&mut self) {
+        if self.preedit.is_empty() {
+            return;
+        }
+        let text = std::mem::take(&mut self.preedit);
+        self.exec(&ViewCommand::InsertText(text.clone()));
+        desk_shell::ime::cancel_composition();
+        self.taken_preedit = Some(text);
+    }
+
     /// Run an editing command from outside the input loop (a menu, a plugin).
     pub fn exec(&mut self, command: &ViewCommand) {
         let mut clipboard = FrameClipboard::default();
@@ -506,12 +532,22 @@ impl TextDocument {
                     clipboard.incoming = text;
                     self.apply(&ViewCommand::Paste, &mut clipboard);
                 }
-                InputEvent::Ime(ImeEvent::Preedit(text)) => self.preedit = text,
+                InputEvent::Ime(ImeEvent::Preedit(text)) => {
+                    if !text.is_empty() {
+                        self.taken_preedit = None;
+                    }
+                    self.preedit = text;
+                }
                 InputEvent::Ime(ImeEvent::Commit(text)) => {
                     self.preedit.clear();
-                    self.apply(&keys::command_for_text(text), &mut clipboard);
+                    if self.taken_preedit.take().as_ref() != Some(&text) {
+                        self.apply(&keys::command_for_text(text), &mut clipboard);
+                    }
                 }
-                InputEvent::Ime(ImeEvent::Disabled) => self.preedit.clear(),
+                InputEvent::Ime(ImeEvent::Disabled) => {
+                    self.preedit.clear();
+                    self.taken_preedit = None;
+                }
                 _ => {}
             }
         }
@@ -1145,6 +1181,14 @@ impl DocumentView for TextDocument {
         self.title.clone()
     }
 
+    fn poll(&mut self, ctx: &egui::Context, actions: &mut Actions) {
+        // Not drawn last pass: its tab was left, so what was being composed stays here.
+        if !self.preedit.is_empty() && self.shown_pass + 1 < ctx.cumulative_pass_nr() {
+            self.commit_preedit();
+            self.flush_outcome(actions);
+        }
+    }
+
     fn file_types(&self) -> Vec<FileType> {
         vec![text_files()]
     }
@@ -1218,6 +1262,8 @@ impl DocumentView for TextDocument {
             actions.error(warning);
         }
 
+        self.shown_pass = ui.ctx().cumulative_pass_nr();
+
         let rect = ui.available_rect_before_wrap();
         let id = ui.id().with("text_document");
         let resp = ui.interact(rect, id, Sense::click_and_drag());
@@ -1225,6 +1271,13 @@ impl DocumentView for TextDocument {
             resp.request_focus();
         }
         let focused = resp.has_focus();
+        // A composition is committed where it is before anything moves the caret under it: a
+        // mouse press anywhere, the window losing focus, or the keyboard going elsewhere.
+        let pressed = ui.input(|i| i.pointer.any_pressed());
+        let window_focused = ui.input(|i| i.focused);
+        if pressed || !window_focused || !focused {
+            self.commit_preedit();
+        }
         if focused {
             // Tab and the arrows belong to the text, not to focus navigation.
             ui.memory_mut(|m| {
