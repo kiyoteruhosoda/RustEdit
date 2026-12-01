@@ -337,12 +337,27 @@ impl EditorView {
         }
     }
 
-    /// Whether the selection covers more than one line (a selection ending at the very start
-    /// of a line does not count that line).
+    /// Whether the selection is a block of whole lines that a typed space or Tab indents:
+    /// it covers more than one line (a selection ending at the very start of a line does not
+    /// count that line), or all of one line, as a click on its line number selects it.
     #[must_use]
     pub fn selection_spans_lines(&self) -> bool {
-        self.selected_lines()
-            .is_some_and(|(first, last)| first != last)
+        self.line_block().is_some()
+    }
+
+    /// The lines [`Self::selection_spans_lines`] is about, first and last.
+    fn line_block(&self) -> Option<(LogicalLine, LogicalLine)> {
+        let (first, last) = self.selected_lines()?;
+        if first != last {
+            return Some((first, last));
+        }
+        // One line: the selection must run from its start to its end (the line break may be
+        // in it or not), and hold something.
+        let (start, end) = self.selection()?;
+        let len = self.doc.line(first).len_bytes();
+        let whole =
+            start.byte.0 == 0 && (end.line != first || end.byte.0 as usize == len) && start != end;
+        whole.then_some((first, last))
     }
 
     /// First and last line the selection touches. A selection ending at the start of a later
@@ -358,8 +373,8 @@ impl EditorView {
     }
 
     fn indent(&mut self, text: &str) -> CommandOutcome {
-        match self.selected_lines() {
-            Some((first, last)) if first != last && !text.is_empty() => {
+        match self.line_block() {
+            Some((first, last)) if !text.is_empty() => {
                 self.edit_lines(first, last, |line| Some(format!("{text}{line}")))
             }
             _ => self.insert_text(text),

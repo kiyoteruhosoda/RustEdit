@@ -4,13 +4,13 @@ use std::any::Any;
 use std::path::Path;
 
 use desk_shell::{
-    CONTEXT_MENU, CommandSpec, Cx, DocumentProvider, DocumentView, Event, LoadJob, Plugin,
-    PluginInfo,
+    CONTEXT_MENU, CommandSpec, Cx, DocumentProvider, DocumentView, Event, FileType, LoadJob,
+    Plugin, PluginInfo,
 };
 use edicore_view::ViewCommand;
 use serde_json::json;
 
-use crate::document::{LoadedText, TextDocument, load_file};
+use crate::document::{LoadedText, TextDocument, load_file, text_files};
 use crate::shared::{Shared, WRAP_FLAG};
 
 /// Past this, a rope and its layout do not fit comfortably in memory. Reading
@@ -65,6 +65,10 @@ impl DocumentProvider for TextProvider {
             // Only this provider's `load` feeds this `finish`.
             Err(_) => Box::new(TextDocument::empty("Untitled", self.shared.clone())),
         }
+    }
+
+    fn file_types(&self) -> Vec<FileType> {
+        vec![text_files()]
     }
 
     fn can_create(&self) -> bool {

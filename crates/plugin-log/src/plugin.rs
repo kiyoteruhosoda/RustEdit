@@ -5,8 +5,8 @@ use std::path::Path;
 
 use desk_shell::settings::{Settings, ThemeChoice};
 use desk_shell::{
-    Action as ShellAction, CommandSpec, Cx, DocumentProvider, DocumentView, Event, LoadJob, Plugin,
-    PluginInfo,
+    Action as ShellAction, CommandSpec, Cx, DocumentProvider, DocumentView, Event, FileType,
+    LoadJob, Plugin, PluginInfo,
 };
 use eframe::egui;
 
@@ -167,6 +167,17 @@ impl DocumentProvider for LogProvider {
             .map(|p| *p)
             .unwrap_or_default();
         Box::new(LogDocument::new(path, self.shared.clone()))
+    }
+
+    fn file_types(&self) -> Vec<FileType> {
+        let rules = self.rules.borrow();
+        let mut types = Vec::new();
+        if !rules.extensions.is_empty() {
+            let exts: Vec<&str> = rules.extensions.iter().map(String::as_str).collect();
+            types.push(FileType::new("Log files", &exts));
+        }
+        types.push(FileType::new("RustLogView project", &["rlvp"]));
+        types
     }
 }
 

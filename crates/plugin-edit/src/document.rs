@@ -6,7 +6,7 @@ use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use desk_shell::{Action, Actions, DocumentView, Event};
+use desk_shell::{Action, Actions, DocumentView, Event, FileType};
 use edicore_layout::{FontMetrics, LayoutRow};
 use edicore_render::sources::{Caret as RenderCaret, Selection};
 use edicore_render::{ClientPos, FrameParams, Viewport};
@@ -1130,6 +1130,12 @@ fn file_name_from(name: &str) -> Option<String> {
     (!cleaned.is_empty()).then(|| format!("{cleaned}.txt"))
 }
 
+/// The type text documents are saved as by default and the open dialog can narrow to.
+#[must_use]
+pub fn text_files() -> FileType {
+    FileType::new("Text files", &["txt"])
+}
+
 impl DocumentView for TextDocument {
     fn title(&self) -> String {
         self.first_line_name().unwrap_or_else(|| self.title.clone())
@@ -1137,6 +1143,10 @@ impl DocumentView for TextDocument {
 
     fn given_title(&self) -> String {
         self.title.clone()
+    }
+
+    fn file_types(&self) -> Vec<FileType> {
+        vec![text_files()]
     }
 
     fn suggested_file_name(&self) -> Option<String> {

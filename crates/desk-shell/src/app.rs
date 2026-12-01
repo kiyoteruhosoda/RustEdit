@@ -14,7 +14,7 @@ use crate::instance::OpenRequest;
 use crate::menu::{MenuNode, build_tree};
 use crate::plugin::{
     Action, Actions, CONTEXT_MENU, CommandSpec, ContextItem, Cx, DocumentProvider, DocumentView,
-    Event, NoticeLevel, Plugin, Shortcut, WindowFlags,
+    Event, FileType, NoticeLevel, Plugin, Shortcut, WindowFlags,
 };
 use crate::settings::{self, Settings, ThemeChoice};
 
@@ -1017,6 +1017,22 @@ impl ShellApp {
     }
 
     /// Whether a document kind may open new files: its plugin is on.
+    /// What the open dialog lists: all files first, then each enabled kind's own types.
+    pub fn open_filters(&self) -> Vec<FileType> {
+        let mut filters = vec![all_files()];
+        for (i, provider) in self.providers.iter().enumerate() {
+            if !self.provider_on(i) {
+                continue;
+            }
+            for t in provider.file_types() {
+                if !filters.contains(&t) {
+                    filters.push(t);
+                }
+            }
+        }
+        filters
+    }
+
     fn provider_on(&self, provider: usize) -> bool {
         self.provider_owner
             .get(provider)
@@ -1159,7 +1175,7 @@ impl ShellApp {
         let target = if !save_as && kept.is_some() {
             kept
         } else if save_as || doc.path().is_none() {
-            let mut dialog = rfd::FileDialog::new();
+            let mut dialog = with_filters(rfd::FileDialog::new(), &save_filters(&doc.file_types()));
             if let Some(dir) = kept.as_deref().and_then(Path::parent) {
                 dialog = dialog.set_directory(dir);
             }
@@ -1307,7 +1323,8 @@ impl ShellApp {
         match id {
             "shell.new" => self.new_document(),
             "shell.open" => {
-                if let Some(paths) = rfd::FileDialog::new().pick_files() {
+                let dialog = with_filters(rfd::FileDialog::new(), &self.open_filters());
+                if let Some(paths) = dialog.pick_files() {
                     for path in paths {
                         self.open_path(path, ctx);
                     }
@@ -2992,6 +3009,26 @@ impl ShellApp {
 
 /// The commands under a menu node and its submenus, in the order the menus
 /// show them.
+/// The type every file dialog offers, matching any file.
+fn all_files() -> FileType {
+    FileType::new("All files", &["*"])
+}
+
+/// What the save dialog lists: the document's own types first, so its first one is picked
+/// and a name typed without an extension gets it, then all files.
+fn save_filters(own: &[FileType]) -> Vec<FileType> {
+    let mut filters = own.to_vec();
+    filters.push(all_files());
+    filters
+}
+
+fn with_filters(mut dialog: rfd::FileDialog, filters: &[FileType]) -> rfd::FileDialog {
+    for f in filters {
+        dialog = dialog.add_filter(f.display_name(), &f.extensions);
+    }
+    dialog
+}
+
 fn collect_menu_commands(node: &MenuNode, out: &mut Vec<usize>) {
     out.extend(node.commands.iter().copied());
     for child in &node.children {

@@ -26,6 +26,10 @@ pub trait DocumentView: Any {
         self.title()
     }
     fn path(&self) -> Option<&Path>;
+    /// File types the save dialog offers, the first one picked. "All files" follows them.
+    fn file_types(&self) -> Vec<FileType> {
+        Vec::new()
+    }
     /// File name the save dialog starts with. By default the current file's
     /// name; a new document may offer one made from its content.
     fn suggested_file_name(&self) -> Option<String> {
@@ -61,6 +65,30 @@ pub trait DocumentView: Any {
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
+/// A file type a file dialog can show alone, such as "Text files" for `txt`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileType {
+    pub label: String,
+    /// Extensions, without the dot.
+    pub extensions: Vec<String>,
+}
+
+impl FileType {
+    pub fn new(label: impl Into<String>, extensions: &[&str]) -> Self {
+        Self {
+            label: label.into(),
+            extensions: extensions.iter().map(|e| (*e).to_string()).collect(),
+        }
+    }
+
+    /// What the dialog lists, such as "Text files (*.txt)".
+    #[must_use]
+    pub fn display_name(&self) -> String {
+        let patterns: Vec<String> = self.extensions.iter().map(|e| format!("*.{e}")).collect();
+        format!("{} ({})", self.label, patterns.join(";"))
+    }
+}
+
 /// Work done off the UI thread. Its result goes back to the same provider's
 /// [`DocumentProvider::finish`] on the UI thread.
 pub type LoadJob = Box<dyn FnOnce() -> Result<Box<dyn Any + Send>, String> + Send>;
@@ -76,6 +104,10 @@ pub trait DocumentProvider {
     /// Prepare the slow part of opening. Must not touch the UI.
     fn load(&self, path: &Path) -> LoadJob;
     fn finish(&self, loaded: Box<dyn Any + Send>) -> Box<dyn DocumentView>;
+    /// File types the open dialog offers for this kind, after "All files".
+    fn file_types(&self) -> Vec<FileType> {
+        Vec::new()
+    }
     /// Whether "New" means anything for this kind.
     fn can_create(&self) -> bool {
         false

@@ -1331,6 +1331,62 @@ fn tab_and_space_indent_selected_lines_and_shift_takes_them_off() {
     assert_eq!(text(&mut app), "\u{3000} one\r\n\u{3000} two\nthree");
 }
 
+/// One whole line selected, as a click on its line number does, takes a space at its start
+/// like several lines do, and Shift+Space takes it off again.
+#[test]
+fn a_space_on_one_whole_line_indents_it() {
+    let mut app = App::new();
+    app.text().replace_all_text("one\ntwo\nthree");
+    app.text().select(at(1, 0), at(2, 0));
+    app.frame();
+    let text = |app: &mut App| app.text().view().document().to_string();
+
+    app.type_text(" ");
+    app.type_text("\u{3000}");
+    assert_eq!(text(&mut app), "one\n\u{3000} two\nthree");
+    app.frame_with(
+        vec![
+            Event::Key {
+                key: Key::Space,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::SHIFT,
+            },
+            Event::Text(" ".to_string()),
+        ],
+        Modifiers::SHIFT,
+    );
+    assert_eq!(text(&mut app), "one\n two\nthree");
+}
+
+/// The open dialog offers all files first, then text files and logs; a text document saves
+/// as a text file by default.
+#[test]
+fn file_dialogs_offer_text_files() {
+    let mut app = App::new();
+    let names: Vec<String> = app
+        .shell
+        .open_filters()
+        .iter()
+        .map(desk_shell::FileType::display_name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "All files (*.*)",
+            "Text files (*.txt)",
+            "Log files (*.log)",
+            "RustLogView project (*.rlvp)",
+        ]
+    );
+    let own: Vec<String> = desk_shell::DocumentView::file_types(app.text())
+        .iter()
+        .map(desk_shell::FileType::display_name)
+        .collect();
+    assert_eq!(own, ["Text files (*.txt)"]);
+}
+
 #[test]
 fn a_space_within_one_line_replaces_the_selection() {
     let mut app = App::new();

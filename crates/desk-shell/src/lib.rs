@@ -10,5 +10,5 @@ pub mod settings;
 pub use app::{CloseAnswer, ShellApp, ShellConfig};
 pub use plugin::{
     Action, Actions, CONTEXT_MENU, CommandSpec, ContextItem, Cx, Display, DocumentProvider,
-    DocumentView, Event, LoadJob, NoticeLevel, Plugin, PluginInfo, Shortcut, WindowFlags,
+    DocumentView, Event, FileType, LoadJob, NoticeLevel, Plugin, PluginInfo, Shortcut, WindowFlags,
 };

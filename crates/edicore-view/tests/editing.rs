@@ -825,3 +825,69 @@ fn clicking_line_numbers_selects_whole_lines() {
     let text = view.selected_text().unwrap_or_default();
     assert!(!text.ends_with('\n'), "{text:?}");
 }
+
+/// One whole line selected (a click on its line number, or its text from start to end) is
+/// indented by a space or Tab like several lines are; part of a line is still replaced.
+#[test]
+fn a_whole_line_selected_by_its_number_is_indented() {
+    let mut view = view_of("one\ntwo\nthree");
+    let mut clip = MemoryClipboard::new();
+
+    let point = line_point(&view, 1, true);
+    run(
+        &mut view,
+        &mut clip,
+        &[ViewCommand::ClickAt {
+            at: point,
+            select: false,
+        }],
+    );
+    assert!(view.selection_spans_lines());
+    run(&mut view, &mut clip, &[ViewCommand::Indent(" ".to_owned())]);
+    assert_eq!(view.document().to_string(), "one\n two\nthree");
+    // Still the whole line, so another space indents again, and Tab too.
+    assert_eq!(view.selected_text().as_deref(), Some(" two\n"));
+    run(
+        &mut view,
+        &mut clip,
+        &[
+            ViewCommand::Indent("\u{3000}".to_owned()),
+            ViewCommand::InsertTab,
+        ],
+    );
+    assert_eq!(view.document().to_string(), "one\n\t\u{3000} two\nthree");
+    run(
+        &mut view,
+        &mut clip,
+        &[ViewCommand::Unindent("\t".to_owned())],
+    );
+    assert_eq!(view.document().to_string(), "one\n\u{3000} two\nthree");
+    run(&mut view, &mut clip, &[ViewCommand::Undo]);
+    assert_eq!(view.document().to_string(), "one\n\t\u{3000} two\nthree");
+
+    // The last line has no line break: its number selects up to its end.
+    let point = line_point(&view, 2, true);
+    run(
+        &mut view,
+        &mut clip,
+        &[ViewCommand::ClickAt {
+            at: point,
+            select: false,
+        }],
+    );
+    run(&mut view, &mut clip, &[ViewCommand::Indent(" ".to_owned())]);
+    assert_eq!(view.document().to_string(), "one\n\t\u{3000} two\n three");
+
+    // The text of a line from start to end, without its break, counts as the whole line.
+    view.select_range(at(0, 0), at(0, 3));
+    run(&mut view, &mut clip, &[ViewCommand::Indent(" ".to_owned())]);
+    assert_eq!(view.document().to_string(), " one\n\t\u{3000} two\n three");
+
+    // Part of a line, or nothing selected: a space is just typed.
+    view.select_range(at(0, 1), at(0, 3));
+    assert!(!view.selection_spans_lines());
+    run(&mut view, &mut clip, &[ViewCommand::Indent(" ".to_owned())]);
+    assert_eq!(view.document().to_string(), "  e\n\t\u{3000} two\n three");
+    view.select_range(at(0, 0), at(0, 0));
+    assert!(!view.selection_spans_lines());
+}
