@@ -1490,3 +1490,31 @@ fn leaving_the_window_or_tab_commits_the_composition() {
     assert_eq!(app.text().view().document().to_string(), "札two");
     assert_eq!(app.text().preedit(), "");
 }
+
+#[test]
+fn open_and_save_as_start_in_the_active_tabs_folder() {
+    let mut app = App::new();
+    // A blank page has no folder: the system picks.
+    assert_eq!(app.shell.open_dialog_dir(), None);
+
+    let first_dir = app.dir.path().join("first");
+    let second_dir = app.dir.path().join("second");
+    std::fs::create_dir_all(&first_dir).unwrap();
+    std::fs::create_dir_all(&second_dir).unwrap();
+    let first = first_dir.join("a.txt");
+    let second = second_dir.join("b.txt");
+    std::fs::write(&first, "a").unwrap();
+    std::fs::write(&second, "b").unwrap();
+
+    app.open(&first);
+    assert_eq!(app.shell.open_dialog_dir(), Some(first_dir.clone()));
+    app.open(&second);
+    assert_eq!(app.shell.open_dialog_dir(), Some(second_dir));
+
+    // Back on the first tab, the dialog follows it.
+    let ctx = app.ctx.clone();
+    app.shell.run_command("shell.close_tab", &ctx);
+    app.frame();
+    assert_eq!(app.shell.active_title().as_deref(), Some("a.txt"));
+    assert_eq!(app.shell.open_dialog_dir(), Some(first_dir));
+}

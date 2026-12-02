@@ -13,6 +13,7 @@ path = "src/main.rs"
 desk-shell = { path = "../desk-shell" }
 plugin-edit = { path = "../plugin-edit" }
 plugin-log = { path = "../plugin-log" }
+plugin-file-info = { path = "../plugin-file-info" }
 eframe = "0.31"
 
 [dev-dependencies]

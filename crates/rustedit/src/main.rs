@@ -25,6 +25,7 @@ fn initial_settings() -> Option<Settings> {
 fn all_plugins(config_dir: &std::path::Path) -> Vec<Box<dyn Plugin>> {
     let mut plugins = plugin_edit::plugins(config_dir);
     plugins.extend(plugin_log::plugins(false));
+    plugins.push(Box::new(plugin_file_info::FileInfoPlugin::new()));
     plugins
 }
 

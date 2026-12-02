@@ -1018,6 +1018,22 @@ impl ShellApp {
 
     /// Whether a document kind may open new files: its plugin is on.
     /// What the open dialog lists: all files first, then each enabled kind's own types.
+    /// The folder the open dialog starts in: the active tab's file's folder,
+    /// or, for a new document a plugin keeps in a file (a workspace's), that
+    /// file's folder. `None` leaves it to the system.
+    pub fn open_dialog_dir(&mut self) -> Option<PathBuf> {
+        let doc = self.win.docs.get_mut(self.win.active?)?;
+        if let Some(path) = doc.path() {
+            return path.parent().map(Path::to_path_buf);
+        }
+        let kept = self
+            .plugins
+            .iter_mut()
+            .filter(|p| p.enabled)
+            .find_map(|p| p.plugin.save_path(doc.as_mut()))?;
+        kept.parent().map(Path::to_path_buf)
+    }
+
     pub fn open_filters(&self) -> Vec<FileType> {
         let mut filters = vec![all_files()];
         for (i, provider) in self.providers.iter().enumerate() {
@@ -1176,7 +1192,8 @@ impl ShellApp {
             kept
         } else if save_as || doc.path().is_none() {
             let mut dialog = with_filters(rfd::FileDialog::new(), &save_filters(&doc.file_types()));
-            if let Some(dir) = kept.as_deref().and_then(Path::parent) {
+            // Start where the file is, or where a plugin keeps the new one.
+            if let Some(dir) = doc.path().or(kept.as_deref()).and_then(Path::parent) {
                 dialog = dialog.set_directory(dir);
             }
             if let Some(name) = doc.suggested_file_name() {
@@ -1323,7 +1340,10 @@ impl ShellApp {
         match id {
             "shell.new" => self.new_document(),
             "shell.open" => {
-                let dialog = with_filters(rfd::FileDialog::new(), &self.open_filters());
+                let mut dialog = with_filters(rfd::FileDialog::new(), &self.open_filters());
+                if let Some(dir) = self.open_dialog_dir() {
+                    dialog = dialog.set_directory(dir);
+                }
                 if let Some(paths) = dialog.pick_files() {
                     for path in paths {
                         self.open_path(path, ctx);

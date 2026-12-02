@@ -76,6 +76,7 @@ crates/desk-ui      色とフォント（RustLogView と共有）
 crates/desk-shell   土台とプラグインの口。文書の中身を知らない
 crates/plugin-edit  テキスト文書と、その周りの機能プラグイン
 crates/plugin-log   ログ閲覧（読み取り専用の文書と検索パネルなど）
+crates/plugin-file-info  File ▸ Properties（Alt+Enter）。今のタブのファイルの大きさ・場所・日時・所有者・属性
 crates/rustedit     上を組み合わせるだけの実行ファイル
 ```
 

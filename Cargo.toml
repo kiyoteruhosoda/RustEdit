@@ -12,6 +12,7 @@ members = [
     "crates/plugin-edit",
     "crates/rustedit",
     "crates/plugin-log",
+    "crates/plugin-file-info",
 ]
 
 [package]
