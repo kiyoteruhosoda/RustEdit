@@ -18,14 +18,18 @@
 //!
 //! Only files this plugin wrote are renamed or deleted, and only while they
 //! are as it left them: a file changed from outside is left alone.
+//!
+//! The sidebar shows the folder as a tree ([`super::explorer`]): a click
+//! opens a file in the preview tab, a double click in a tab of its own.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use desk_shell::{Action, Actions, CommandSpec, Cx, DocumentView, Plugin, PluginInfo};
+use desk_shell::{Action, Actions, CommandSpec, Cx, DocumentView, Event, Plugin, PluginInfo};
 use desk_ui::icons;
 
+use super::explorer::{Click, FileTree};
 use crate::document::TextDocument;
 use crate::shared::Shared;
 
@@ -100,6 +104,8 @@ pub struct WorkspacePlugin {
     changed_at: HashMap<String, (u64, Instant)>,
     /// The tab list last written to the `.rews` file.
     written_tabs: Option<Vec<Tab>>,
+    /// The folder's tree in the sidebar, made when first shown.
+    tree: Option<FileTree>,
 }
 
 impl WorkspacePlugin {
@@ -111,7 +117,20 @@ impl WorkspacePlugin {
             bound: HashMap::new(),
             changed_at: HashMap::new(),
             written_tabs: None,
+            tree: None,
         }
+    }
+
+    /// The tree of the open workspace's folder.
+    pub fn tree(&mut self) -> Option<&mut FileTree> {
+        let file = self.active.clone()?;
+        let folder = file.parent()?;
+        if self.tree.as_ref().is_none_or(|t| t.root() != folder) {
+            let mut tree = FileTree::new(folder);
+            tree.hide(&file);
+            self.tree = Some(tree);
+        }
+        self.tree.as_mut()
     }
 
     /// The open workspace's `.rews` file.
@@ -196,6 +215,7 @@ impl WorkspacePlugin {
 
     fn close_quietly(&mut self) {
         self.active = None;
+        self.tree = None;
         self.bound.clear();
         self.changed_at.clear();
         self.written_tabs = None;
@@ -563,6 +583,51 @@ impl Plugin for WorkspacePlugin {
             }
             CLOSE => self.close(cx.actions),
             _ => {}
+        }
+    }
+
+    fn sidebar_title(&self) -> Option<String> {
+        self.name()
+    }
+
+    fn show_sidebar(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+        let active = cx.document_path().map(Path::to_path_buf);
+        let Some(tree) = self.tree() else {
+            return;
+        };
+        ui.horizontal(|ui| {
+            if ui
+                .add(egui::Button::new(icons::ARROWS_CLOCKWISE).frame(false))
+                .on_hover_text("Refresh")
+                .clicked()
+            {
+                tree.refresh();
+            }
+            if ui
+                .add(egui::Button::new(icons::ARROWS_IN_SIMPLE).frame(false))
+                .on_hover_text("Collapse folders")
+                .clicked()
+            {
+                tree.collapse_all();
+            }
+        });
+        match tree.show(ui, active.as_deref()) {
+            Some(Click::Preview(path)) => cx.actions.push(Action::OpenPathPreview(path)),
+            Some(Click::Open(path)) => cx.actions.push(Action::OpenPath(path)),
+            None => {}
+        }
+    }
+
+    /// The tree shows where the file in front is.
+    fn on_event(&mut self, event: Event, cx: &mut Cx<'_>) {
+        if !matches!(event, Event::ActiveDocumentChanged) {
+            return;
+        }
+        let Some(path) = cx.document_path().map(Path::to_path_buf) else {
+            return;
+        };
+        if let Some(tree) = self.tree() {
+            tree.reveal(&path);
         }
     }
 

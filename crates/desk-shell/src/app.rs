@@ -56,6 +56,8 @@ struct LoadedPlugin {
 struct PendingOpen {
     path: PathBuf,
     provider: usize,
+    /// Goes into the preview tab ([`Action::OpenPathPreview`]).
+    preview: bool,
     rx: Receiver<Result<Box<dyn Any + Send>, String>>,
 }
 
@@ -169,6 +171,11 @@ struct ShellWindow {
     pending: Vec<PendingOpen>,
     notice: Option<Notice>,
     panel: Option<&'static str>,
+    /// The plugin sidebar on the left was closed in this window.
+    sidebar_hidden: bool,
+    /// The file the preview tab shows: the tab the next preview takes
+    /// over. It stops being one once edited or opened any other way.
+    preview: Option<PathBuf>,
     focus_document: bool,
     palette_open: bool,
     palette_query: String,
@@ -210,6 +217,8 @@ impl ShellWindow {
             pending: Vec::new(),
             notice: None,
             panel: None,
+            sidebar_hidden: false,
+            preview: None,
             focus_document: true,
             palette_open: false,
             palette_query: String::new(),
@@ -410,7 +419,7 @@ impl ShellApp {
         }
         to_open.extend(config.open_paths);
         for path in to_open {
-            app.open_path(path, ctx);
+            app.open_path(path, false, ctx);
         }
         // A text editor starts on a blank page. A kind of document with no
         // such thing leaves the first screen showing instead.
@@ -521,6 +530,16 @@ impl ShellApp {
             })
     }
 
+    /// Whether a plugin sidebar shows in the window in use.
+    pub fn sidebar_shown(&self) -> bool {
+        !self.win.sidebar_hidden && self.sidebar_plugin().is_some()
+    }
+
+    /// The preview tab of the window in use, while it has no changes.
+    pub fn preview_tab_index(&self) -> Option<usize> {
+        self.preview_tab()
+    }
+
     /// The side panel showing, by plugin id.
     pub fn open_panel(&self) -> Option<&'static str> {
         self.win.panel
@@ -542,6 +561,16 @@ impl ShellApp {
 
     pub fn request_open(&mut self, path: PathBuf) {
         self.actions.push(Action::OpenPath(path));
+    }
+
+    /// As a single click on a file in the sidebar's tree.
+    pub fn request_preview(&mut self, path: PathBuf) {
+        self.actions.push(Action::OpenPathPreview(path));
+    }
+
+    /// As a double click on a tab.
+    pub fn pin_preview(&mut self) {
+        self.win.preview = None;
     }
 
     /// Take files from later launches of the app (see [`crate::instance`]).
@@ -883,7 +912,7 @@ impl ShellApp {
                 self.open_window_with(doc, None, None);
             }
             for path in request.paths {
-                self.open_path(path, ctx);
+                self.open_path(path, false, ctx);
             }
             self.win.bring_to_front = true;
         }
@@ -1079,10 +1108,10 @@ impl ShellApp {
             self.win.docs.remove(existing);
             self.win.active = None;
         }
-        self.start_open(path, provider, ctx);
+        self.start_open(path, provider, false, ctx);
     }
 
-    fn start_open(&mut self, path: PathBuf, provider: usize, ctx: &egui::Context) {
+    fn start_open(&mut self, path: PathBuf, provider: usize, preview: bool, ctx: &egui::Context) {
         let job = self.providers[provider].load(&path);
         let (tx, rx) = channel();
         let repaint = ctx.clone();
@@ -1090,10 +1119,25 @@ impl ShellApp {
             let _ = tx.send(job());
             repaint.request_repaint();
         });
-        self.win.pending.push(PendingOpen { path, provider, rx });
+        self.win.pending.push(PendingOpen {
+            path,
+            provider,
+            preview,
+            rx,
+        });
     }
 
-    fn open_path(&mut self, path: PathBuf, ctx: &egui::Context) {
+    /// Open `path`, or show it where it is open already. A `preview` goes
+    /// into the preview tab; anything else keeps the file's tab for good.
+    fn open_path(&mut self, path: PathBuf, preview: bool, ctx: &egui::Context) {
+        if !preview {
+            if self.win.preview.as_ref() == Some(&path) {
+                self.win.preview = None;
+            }
+            for pending in self.win.pending.iter_mut().filter(|p| p.path == path) {
+                pending.preview = false;
+            }
+        }
         // Open already, in this window or another: show it where it is.
         let open = (0..self.windows.len()).find_map(|i| {
             let docs = &self.window(i).docs;
@@ -1130,7 +1174,28 @@ impl ShellApp {
                 .error(format!("No plugin can open {}", path.display()));
             return;
         };
-        self.start_open(path, provider, ctx);
+        self.start_open(path, provider, preview, ctx);
+    }
+
+    /// The tab showing the preview, while it has no changes.
+    fn preview_tab(&self) -> Option<usize> {
+        let path = self.win.preview.as_ref()?;
+        self.win
+            .docs
+            .iter()
+            .position(|d| d.path() == Some(path) && !d.is_dirty())
+    }
+
+    /// The preview tab ends once edited, closed or moved to another window.
+    fn settle_preview(&mut self) {
+        let Some(path) = self.win.preview.clone() else {
+            return;
+        };
+        let shown = self.win.docs.iter().find(|d| d.path() == Some(&path));
+        let loading = self.win.pending.iter().any(|p| p.preview && p.path == path);
+        if shown.is_some_and(|d| d.is_dirty()) || (shown.is_none() && !loading) {
+            self.win.preview = None;
+        }
     }
 
     fn poll_pending(&mut self) {
@@ -1143,7 +1208,11 @@ impl ShellApp {
                         Ok(loaded) => {
                             self.settings.remember_recent(&done.path);
                             let doc = self.providers[done.provider].finish(loaded);
-                            self.replace_blank_or_push(doc);
+                            if done.preview {
+                                self.put_in_preview(doc, done.path);
+                            } else {
+                                self.replace_blank_or_push(doc);
+                            }
                         }
                         Err(e) => self
                             .actions
@@ -1158,6 +1227,18 @@ impl ShellApp {
                 }
             }
         }
+    }
+
+    /// Into the preview tab, taking the place of the file it showed.
+    fn put_in_preview(&mut self, doc: Box<dyn DocumentView>, path: PathBuf) {
+        match self.preview_tab() {
+            Some(at) => {
+                self.win.docs[at] = doc;
+                self.set_active(Some(at));
+            }
+            None => self.replace_blank_or_push(doc),
+        }
+        self.win.preview = Some(path);
     }
 
     /// The blank tab a new window starts with gives way to the first real file.
@@ -1346,7 +1427,7 @@ impl ShellApp {
                 }
                 if let Some(paths) = dialog.pick_files() {
                     for path in paths {
-                        self.open_path(path, ctx);
+                        self.open_path(path, false, ctx);
                     }
                 }
             }
@@ -1378,6 +1459,7 @@ impl ShellApp {
             }
             "shell.settings" => self.win.settings_open = true,
             "shell.toggle_panel" => self.toggle_panel(),
+            "shell.toggle_sidebar" => self.win.sidebar_hidden = !self.win.sidebar_hidden,
             "shell.about" => self.win.about_open = true,
             "shell.show_whitespace" => {
                 self.settings.show_whitespace = !self.settings.show_whitespace;
@@ -1509,7 +1591,8 @@ impl ShellApp {
                         self.win.focus_document = true;
                     }
                     Action::FocusDocument => self.win.focus_document = true,
-                    Action::OpenPath(path) => self.open_path(path, ctx),
+                    Action::OpenPath(path) => self.open_path(path, false, ctx),
+                    Action::OpenPathPreview(path) => self.open_path(path, true, ctx),
                     Action::OpenPathAs { path, kind } => self.open_path_as(path, kind, ctx),
                     Action::OpenText { title, text } => {
                         let doc = (0..self.providers.len())
@@ -1905,7 +1988,9 @@ impl ShellApp {
         let p = Palette::for_ui(ui);
         let mut switch = None;
         let mut close = None;
+        let mut pin = None;
         let mut new_tab = false;
+        let preview = self.preview_tab();
         let mut drag_start = None;
         let mut rects = Vec::with_capacity(self.win.docs.len());
         let bar = ui.max_rect();
@@ -1965,7 +2050,18 @@ impl ShellApp {
                                 ui.visuals().widgets.hovered.weak_bg_fill,
                             );
                         }
-                        let galley = ui.painter().layout_no_wrap(name, font, color);
+                        // The preview tab's name leans, as in VS Code.
+                        let mut job = egui::text::LayoutJob::single_section(
+                            name,
+                            egui::TextFormat {
+                                font_id: font,
+                                color,
+                                italics: preview == Some(i),
+                                ..Default::default()
+                            },
+                        );
+                        job.wrap.max_rows = 1;
+                        let galley = ui.fonts(|f| f.layout_job(job));
                         let at = egui::pos2(
                             rect.left() + TAB_PAD,
                             rect.center().y - galley.size().y / 2.0,
@@ -1979,6 +2075,9 @@ impl ShellApp {
                         };
                         if tab.clicked() {
                             switch = Some(i);
+                        }
+                        if tab.double_clicked() {
+                            pin = Some(i);
                         }
                         if tab.middle_clicked() {
                             close = Some(i);
@@ -2055,6 +2154,10 @@ impl ShellApp {
         }
         if let Some(i) = switch {
             self.set_active(Some(i));
+        }
+        // A double click keeps the preview tab, as in VS Code.
+        if pin.is_some() && pin == preview {
+            self.win.preview = None;
         }
         if new_tab {
             self.new_document();
@@ -2277,6 +2380,56 @@ impl ShellApp {
                 });
             },
         );
+    }
+
+    /// The sidebar plugin on offer: the first that has one to show now.
+    fn sidebar_plugin(&self) -> Option<usize> {
+        self.plugins
+            .iter()
+            .position(|p| p.enabled && p.plugin.sidebar_title().is_some())
+    }
+
+    /// The column on the left, beside every tab (VS Code's Explorer).
+    fn show_sidebar(&mut self, ctx: &egui::Context) {
+        if self.win.sidebar_hidden {
+            return;
+        }
+        let Some(index) = self.sidebar_plugin() else {
+            return;
+        };
+        let title = self.plugins[index]
+            .plugin
+            .sidebar_title()
+            .unwrap_or_default();
+        egui::SidePanel::left(egui::Id::new("plugin_sidebar").with(self.win.id))
+            .default_width(240.0)
+            .min_width(140.0)
+            .show(ctx, |ui| {
+                let mut close = false;
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        close = ui
+                            .add(egui::Button::new("✕").frame(false))
+                            .on_hover_text("Close sidebar (Ctrl+Shift+E)")
+                            .clicked();
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            theme::section_label(ui, &title);
+                        });
+                    });
+                });
+                ui.separator();
+                if close {
+                    self.win.sidebar_hidden = true;
+                    self.win.focus_document = true;
+                    return;
+                }
+                egui::ScrollArea::vertical()
+                    .id_salt("plugin_sidebar_scroll")
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        self.with_plugin(index, |plugin, cx| plugin.show_sidebar(ui, cx));
+                    });
+            });
     }
 
     fn show_side_panel(&mut self, ctx: &egui::Context) {
@@ -2941,6 +3094,7 @@ impl ShellApp {
         self.poll_pending();
         self.apply_actions(ctx);
         self.refresh_visible();
+        self.settle_preview();
         if draw {
             self.handle_shortcuts(ctx);
             self.apply_actions(ctx);
@@ -2951,7 +3105,7 @@ impl ShellApp {
                 .into_iter()
                 .filter_map(|f| f.path)
             {
-                self.open_path(path, ctx);
+                self.open_path(path, false, ctx);
             }
 
             if ctx.input(|i| i.viewport().close_requested()) && !self.on_close_button() {
@@ -2988,6 +3142,7 @@ impl ShellApp {
         egui::TopBottomPanel::top(egui::Id::new("tab_bar").with(salt))
             .show(ctx, |ui| self.show_tabs(ui));
         self.show_status_bar(ctx);
+        self.show_sidebar(ctx);
         self.show_side_panel(ctx);
 
         let ground = Palette::current(ctx).ground;
@@ -3297,6 +3452,11 @@ fn shell_commands() -> Vec<CommandSpec> {
             .menu("View")
             .shortcut(Shortcut::ctrl(Key::Backslash))
             .hint("Ctrl+\\"),
+        CommandSpec::new("shell.toggle_sidebar", "Show or hide sidebar")
+            .icon(desk_ui::icons::SIDEBAR)
+            .menu("View")
+            .shortcut(Shortcut::new(ctrl_shift, Key::E))
+            .hint("Ctrl+Shift+E"),
         CommandSpec::new("shell.settings", "Settings…")
             .icon(desk_ui::icons::GEAR)
             .menu("View")

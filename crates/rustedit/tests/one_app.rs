@@ -1518,3 +1518,119 @@ fn open_and_save_as_start_in_the_active_tabs_folder() {
     assert_eq!(app.shell.active_title().as_deref(), Some("a.txt"));
     assert_eq!(app.shell.open_dialog_dir(), Some(first_dir));
 }
+
+impl App {
+    /// As a single click on the file in the sidebar's tree.
+    fn preview(&mut self, path: &Path) {
+        self.shell.request_preview(path.to_path_buf());
+        self.until("the preview", |shell| {
+            shell.active_title().as_deref() == path.file_name().and_then(|n| n.to_str())
+                && shell.pending_count() == 0
+        });
+    }
+}
+
+#[test]
+fn a_preview_tab_gives_way_to_the_next_preview() {
+    let mut app = App::new();
+    let a = app.write("a.txt", "a\n");
+    let b = app.write("b.txt", "b\n");
+    app.preview(&a);
+    // It took the blank page's place, as any first file does.
+    assert_eq!(app.shell.tab_titles(0), ["a.txt"]);
+    assert_eq!(app.shell.preview_tab_index(), Some(0));
+
+    app.preview(&b);
+    assert_eq!(app.shell.tab_titles(0), ["b.txt"]);
+    assert_eq!(app.shell.preview_tab_index(), Some(0));
+}
+
+#[test]
+fn an_edited_preview_keeps_its_tab() {
+    let mut app = App::new();
+    let a = app.write("a.txt", "a\n");
+    let b = app.write("b.txt", "b\n");
+    app.preview(&a);
+    app.frame();
+    app.type_text("x");
+    app.frame();
+    assert_eq!(app.shell.preview_tab_index(), None);
+
+    app.preview(&b);
+    assert_eq!(app.shell.tab_titles(0), ["a.txt", "b.txt"]);
+    assert_eq!(app.shell.preview_tab_index(), Some(1));
+    // Undoing the edit does not make it a preview again.
+    let ctx = app.ctx.clone();
+    app.shell.run_command("shell.prev_tab", &ctx);
+    app.press(Key::Z, Modifiers::COMMAND);
+    assert!(!app.text().is_dirty());
+    assert_eq!(app.shell.preview_tab_index(), Some(1));
+}
+
+#[test]
+fn a_file_opened_the_usual_way_or_kept_by_double_click_is_not_taken_over() {
+    let mut app = App::new();
+    let [a, b, c, d, e] =
+        ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"].map(|n| app.write(n, "text\n"));
+    app.open(&a);
+    app.preview(&b);
+    assert_eq!(app.shell.tab_titles(0), ["a.txt", "b.txt"]);
+    app.preview(&c);
+    assert_eq!(app.shell.tab_titles(0), ["a.txt", "c.txt"]);
+
+    // A double click on its tab keeps it.
+    app.shell.pin_preview();
+    app.preview(&d);
+    assert_eq!(app.shell.tab_titles(0), ["a.txt", "c.txt", "d.txt"]);
+
+    // So does opening the previewed file the usual way (a double click in
+    // the tree).
+    app.open(&d);
+    assert_eq!(app.shell.preview_tab_index(), None);
+    app.preview(&e);
+    assert_eq!(
+        app.shell.tab_titles(0),
+        ["a.txt", "c.txt", "d.txt", "e.txt"]
+    );
+}
+
+#[test]
+fn previewing_a_file_already_open_shows_its_tab() {
+    let mut app = App::new();
+    let a = app.write("a.txt", "a\n");
+    let b = app.write("b.txt", "b\n");
+    app.open(&a);
+    app.open(&b);
+    app.preview(&a);
+    assert_eq!(app.shell.tab_titles(0), ["a.txt", "b.txt"]);
+    assert_eq!(app.shell.preview_tab_index(), None);
+}
+
+#[test]
+fn the_sidebar_shows_while_a_workspace_is_open() {
+    let app = App::new();
+    assert!(!app.shell.sidebar_shown());
+
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("work");
+    std::fs::create_dir_all(folder.join("notes")).unwrap();
+    std::fs::write(folder.join("notes/today.txt"), "today\n").unwrap();
+    let file = folder.join("work.rews");
+    std::fs::write(&file, r#"{"version":1,"tabs":[]}"#).unwrap();
+    let mut settings = desk_shell::settings::Settings::default();
+    settings
+        .plugin_state
+        .insert("workspace".into(), serde_json::json!({ "active": file }));
+    let mut app = App::in_dir(dir, Some(settings));
+    app.frame();
+    assert!(app.shell.sidebar_shown());
+
+    // Opening a file deep in the folder draws the tree opened down to it.
+    app.open(&folder.join("notes/today.txt"));
+    app.frame();
+
+    app.press(Key::E, Modifiers::COMMAND | Modifiers::SHIFT);
+    assert!(!app.shell.sidebar_shown());
+    app.press(Key::E, Modifiers::COMMAND | Modifiers::SHIFT);
+    assert!(app.shell.sidebar_shown());
+}

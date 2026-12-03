@@ -169,6 +169,12 @@ pub enum Action {
     HidePanel,
     FocusDocument,
     OpenPath(PathBuf),
+    /// Open a file in the preview tab, as VS Code's Explorer does on a
+    /// single click: the next preview takes that tab over while it has no
+    /// changes. Editing it, double-clicking its tab or opening the file any
+    /// other way keeps it as an ordinary tab. A file open already is shown
+    /// where it is.
+    OpenPathPreview(PathBuf),
     /// Open a file as a particular [`DocumentProvider::kind`], replacing the
     /// tab that already shows it.
     OpenPathAs {
@@ -511,6 +517,14 @@ pub trait Plugin {
     fn show_panel(&mut self, _ui: &mut egui::Ui, _cx: &mut Cx<'_>) {}
     /// This plugin's section of the Settings window, if it has options.
     fn show_settings(&mut self, _ui: &mut egui::Ui, _cx: &mut Cx<'_>) {}
+    /// Title of this plugin's sidebar: a column on the left beside every
+    /// tab, for what belongs to no one document (VS Code's Explorer).
+    /// `None` while it has nothing to show. The first plugin with one gets
+    /// the column.
+    fn sidebar_title(&self) -> Option<String> {
+        None
+    }
+    fn show_sidebar(&mut self, _ui: &mut egui::Ui, _cx: &mut Cx<'_>) {}
     /// Whether [`Plugin::show_settings`] has anything to show.
     fn has_settings(&self) -> bool {
         false

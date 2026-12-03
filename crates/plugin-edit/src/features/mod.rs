@@ -1,6 +1,7 @@
 pub mod active_line;
 pub mod disk_changes;
 pub mod edit;
+pub mod explorer;
 pub mod external;
 pub mod find;
 pub mod goto;
