@@ -1,6 +1,8 @@
 //! The workspace folder as a tree, for the sidebar (VS Code's Explorer).
 //!
-//! Folders open and close with a click. A click on a file opens it in the
+//! Folders open and close with a click (a double click opens one, as in
+//! Windows Explorer, instead of opening and closing it again), or from the
+//! right-click menu. A click on a file opens it in the
 //! preview tab, which the next click on another file takes over while it
 //! has no changes; a double click, or editing the file, keeps the tab.
 //!
@@ -8,9 +10,11 @@
 //! they show, so files made or removed outside the app turn up by
 //! themselves.
 //!
-//! A right click offers: open in a new window (files), rename in place
-//! (Enter keeps, Escape gives up) and delete, after asking (to the Recycle
-//! Bin on Windows). Tabs showing a renamed file follow it; tabs showing a
+//! A right click offers: open in a new window (files), open or close
+//! (folders), a new folder (inside a folder; beside a file; in the workspace
+//! folder below the rows), rename in place (Enter keeps, Escape gives up)
+//! and delete, after asking (to the Recycle Bin on Windows). A new folder
+//! starts as "New folder" with its name ready to type over. Tabs showing a renamed file follow it; tabs showing a
 //! deleted one close, unless they have unsaved changes.
 
 use std::collections::{HashMap, HashSet};
@@ -26,6 +30,8 @@ const REREAD: Duration = Duration::from_secs(2);
 const HIDDEN_NAMES: [&str; 1] = [".git"];
 /// Indent of each level, in points.
 const INDENT: f32 = 12.0;
+/// The name a new folder starts with.
+const NEW_FOLDER: &str = "New folder";
 
 /// One file or folder in a folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,6 +132,20 @@ impl FileTree {
 
     pub fn collapse_all(&mut self) {
         self.expanded.clear();
+    }
+
+    /// Make a folder in `parent` (the workspace folder, or one in it), named
+    /// "New folder" or, when taken, "New folder 2" and so on. It shows with
+    /// its name ready to type over.
+    pub fn new_folder(&mut self, parent: &Path) -> Result<PathBuf, String> {
+        let dir = make_new_folder(parent)?;
+        if parent != self.root {
+            self.expanded.insert(parent.to_path_buf());
+        }
+        self.refresh();
+        self.reveal(&dir);
+        self.start_rename(&dir);
+        Ok(dir)
     }
 
     /// Start typing a new name for `path` in its row.
@@ -258,6 +278,7 @@ impl FileTree {
         let row_height = ui.spacing().interact_size.y;
         let mut click = None;
         let mut toggle = None;
+        let mut new_folder_in: Option<PathBuf> = None;
         let rows = self.rows();
         if rows.is_empty() {
             ui.label(egui::RichText::new("This folder is empty").color(p.ink_dim));
@@ -334,10 +355,27 @@ impl FileTree {
             }
             let response = response.on_hover_text(row.entry.path.to_string_lossy());
             response.context_menu(|ui| {
-                if !row.entry.is_dir && ui.button("Open in new window").clicked() {
+                if row.entry.is_dir {
+                    let label = if row.expanded { "Close" } else { "Open" };
+                    if ui.button(label).clicked() {
+                        toggle = Some(row.entry.path.clone());
+                        ui.close_menu();
+                    }
+                } else if ui.button("Open in new window").clicked() {
                     click = Some(Click::OpenInNewWindow(row.entry.path.clone()));
                     ui.close_menu();
                 }
+                if ui.button("New folder").clicked() {
+                    // Inside a folder; beside a file.
+                    let parent = if row.entry.is_dir {
+                        Some(row.entry.path.as_path())
+                    } else {
+                        row.entry.path.parent()
+                    };
+                    new_folder_in = parent.map(Path::to_path_buf);
+                    ui.close_menu();
+                }
+                ui.separator();
                 if ui.button("Rename…").clicked() {
                     self.start_rename(&row.entry.path);
                     ui.close_menu();
@@ -351,7 +389,9 @@ impl FileTree {
                 continue;
             }
             if row.entry.is_dir {
-                if response.clicked() {
+                // The second click of a double click would close the folder
+                // the first one opened.
+                if response.clicked() && !response.double_clicked() && !response.triple_clicked() {
                     toggle = Some(row.entry.path);
                 }
             } else if response.double_clicked() {
@@ -360,6 +400,20 @@ impl FileTree {
                 click = Some(Click::Preview(row.entry.path));
             }
         }
+        // Below the rows: a right click there is about the workspace folder.
+        let rest = ui.available_height().max(row_height * 2.0);
+        let (_, below) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), rest), egui::Sense::click());
+        below.context_menu(|ui| {
+            if ui.button("New folder").clicked() {
+                new_folder_in = Some(self.root.clone());
+                ui.close_menu();
+            }
+            if ui.button("Collapse folders").clicked() {
+                self.collapse_all();
+                ui.close_menu();
+            }
+        });
         // Not in the tree (a file just removed, say): stop looking for it.
         self.reveal = None;
         // Its row went away (removed from outside, or a folder closed).
@@ -374,6 +428,11 @@ impl FileTree {
         }
         if let Some(dir) = toggle {
             self.toggle(&dir);
+        }
+        if let Some(parent) = new_folder_in
+            && let Err(e) = self.new_folder(&parent)
+        {
+            click = Some(Click::Failed(e));
         }
         if let Some(done) = self.show_delete_question(ui.ctx()) {
             click = Some(done);
@@ -468,6 +527,25 @@ impl FileTree {
             }
         }
     }
+}
+
+/// Make a folder in `parent` named "New folder", or "New folder 2" and so on
+/// when that is taken. Returns its path.
+pub fn make_new_folder(parent: &Path) -> Result<PathBuf, String> {
+    for n in 1.. {
+        let name = if n == 1 {
+            NEW_FOLDER.to_string()
+        } else {
+            format!("{NEW_FOLDER} {n}")
+        };
+        let dir = parent.join(name);
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Could not make a folder: {e}")),
+        }
+    }
+    unreachable!("the names never run out")
 }
 
 /// Rename `from` to `name` in the same folder. Returns the new path, the
@@ -695,6 +773,39 @@ mod tests {
         let lower = rename_entry(&a, "a.txt").unwrap();
         assert!(lower.exists());
         assert_eq!(std::fs::read_to_string(lower).unwrap(), "a");
+    }
+
+    #[test]
+    fn a_new_folder_takes_a_free_name_and_waits_for_its_real_one() {
+        let dir = folder();
+        let mut tree = FileTree::new(dir.path());
+        tree.hide(dir.path().join("work.rews"));
+        let first = tree.new_folder(dir.path()).unwrap();
+        assert_eq!(first, dir.path().join("New folder"));
+        assert!(first.is_dir());
+        let second = tree.new_folder(dir.path()).unwrap();
+        assert_eq!(second, dir.path().join("New folder 2"));
+        assert_eq!(
+            names(&tree.rows()),
+            ["New folder", "New folder 2", "notes", "A.txt", "b.txt"]
+        );
+        // Its name is ready to type over.
+        assert_eq!(tree.renaming.as_ref().map(|r| r.path.clone()), Some(second));
+    }
+
+    #[test]
+    fn a_new_folder_inside_a_closed_folder_opens_it() {
+        let dir = folder();
+        let mut tree = FileTree::new(dir.path());
+        let notes = dir.path().join("notes");
+        let made = tree.new_folder(&notes).unwrap();
+        assert_eq!(made, notes.join("New folder"));
+        assert!(tree.is_expanded(&notes));
+        assert!(names(&tree.rows()).contains(&"  New folder".to_string()));
+        // Renamed like any other folder.
+        let to = tree.rename(&made, "drafts").unwrap();
+        assert!(to.is_dir());
+        assert!(!made.exists());
     }
 
     #[test]

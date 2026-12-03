@@ -605,6 +605,16 @@ impl Plugin for WorkspacePlugin {
                 tree.refresh();
             }
             if ui
+                .add(egui::Button::new(icons::FOLDER_PLUS).frame(false))
+                .on_hover_text("New folder")
+                .clicked()
+            {
+                let root = tree.root().to_path_buf();
+                if let Err(e) = tree.new_folder(&root) {
+                    cx.actions.error(e);
+                }
+            }
+            if ui
                 .add(egui::Button::new(icons::ARROWS_IN_SIMPLE).frame(false))
                 .on_hover_text("Collapse folders")
                 .clicked()
