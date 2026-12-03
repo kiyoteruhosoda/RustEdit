@@ -53,11 +53,28 @@ struct LoadedPlugin {
     enabled: bool,
 }
 
+/// Where a file being opened goes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Place {
+    /// A tab of its own in the window.
+    Tab,
+    /// The preview tab ([`Action::OpenPathPreview`]).
+    Preview,
+    /// A new window ([`Action::OpenPathInNewWindow`]).
+    NewWindow,
+}
+
+/// A file or folder renamed or deleted on disk by a plugin: the tabs
+/// showing it follow, once every window is between frames.
+enum FileChange {
+    Renamed { from: PathBuf, to: PathBuf },
+    Deleted(PathBuf),
+}
+
 struct PendingOpen {
     path: PathBuf,
     provider: usize,
-    /// Goes into the preview tab ([`Action::OpenPathPreview`]).
-    preview: bool,
+    place: Place,
     rx: Receiver<Result<Box<dyn Any + Send>, String>>,
 }
 
@@ -290,6 +307,9 @@ pub struct ShellApp {
     window_serial: u64,
     window_icon: Option<Arc<egui::IconData>>,
     tab_moves: Vec<TabMove>,
+    /// Documents to give windows of their own at the start of the next frame.
+    new_windows: Vec<Box<dyn DocumentView>>,
+    file_changes: Vec<FileChange>,
     /// The window a dragged tab is over, if it is over another one.
     drop_target: Option<DropTarget>,
     /// Shown next to the pointer while it is outside the dragged tab's window.
@@ -383,6 +403,8 @@ impl ShellApp {
             window_serial: 0,
             window_icon: None,
             tab_moves: Vec::new(),
+            new_windows: Vec::new(),
+            file_changes: Vec::new(),
             drop_target: None,
             drag_label: None,
             requests: None,
@@ -419,7 +441,7 @@ impl ShellApp {
         }
         to_open.extend(config.open_paths);
         for path in to_open {
-            app.open_path(path, false, ctx);
+            app.open_path(path, Place::Tab, ctx);
         }
         // A text editor starts on a blank page. A kind of document with no
         // such thing leaves the first screen showing instead.
@@ -561,6 +583,11 @@ impl ShellApp {
 
     pub fn request_open(&mut self, path: PathBuf) {
         self.actions.push(Action::OpenPath(path));
+    }
+
+    /// Do what a plugin asks, as if it had pushed `action`.
+    pub fn request(&mut self, action: Action) {
+        self.actions.push(action);
     }
 
     /// As a single click on a file in the sidebar's tree.
@@ -912,7 +939,7 @@ impl ShellApp {
                 self.open_window_with(doc, None, None);
             }
             for path in request.paths {
-                self.open_path(path, false, ctx);
+                self.open_path(path, Place::Tab, ctx);
             }
             self.win.bring_to_front = true;
         }
@@ -1108,10 +1135,10 @@ impl ShellApp {
             self.win.docs.remove(existing);
             self.win.active = None;
         }
-        self.start_open(path, provider, false, ctx);
+        self.start_open(path, provider, Place::Tab, ctx);
     }
 
-    fn start_open(&mut self, path: PathBuf, provider: usize, preview: bool, ctx: &egui::Context) {
+    fn start_open(&mut self, path: PathBuf, provider: usize, place: Place, ctx: &egui::Context) {
         let job = self.providers[provider].load(&path);
         let (tx, rx) = channel();
         let repaint = ctx.clone();
@@ -1122,20 +1149,22 @@ impl ShellApp {
         self.win.pending.push(PendingOpen {
             path,
             provider,
-            preview,
+            place,
             rx,
         });
     }
 
-    /// Open `path`, or show it where it is open already. A `preview` goes
+    /// Open `path`, or show it where it is open already. A preview goes
     /// into the preview tab; anything else keeps the file's tab for good.
-    fn open_path(&mut self, path: PathBuf, preview: bool, ctx: &egui::Context) {
-        if !preview {
+    fn open_path(&mut self, path: PathBuf, place: Place, ctx: &egui::Context) {
+        if place != Place::Preview {
             if self.win.preview.as_ref() == Some(&path) {
                 self.win.preview = None;
             }
             for pending in self.win.pending.iter_mut().filter(|p| p.path == path) {
-                pending.preview = false;
+                if pending.place == Place::Preview {
+                    pending.place = Place::Tab;
+                }
             }
         }
         // Open already, in this window or another: show it where it is.
@@ -1145,6 +1174,20 @@ impl ShellApp {
                 .position(|d| d.path() == Some(&path))
                 .map(|tab| (i, tab))
         });
+        // For a window of its own: its tab moves out, unless it is alone in
+        // its window already.
+        if place == Place::NewWindow
+            && let Some((i, tab)) = open
+            && self.window(i).docs.len() > 1
+        {
+            self.tab_moves.push(TabMove::Split {
+                from: self.window(i).id,
+                tab,
+                pos: None,
+                size: None,
+            });
+            return;
+        }
         if let Some((i, existing)) = open {
             if i == self.cur {
                 self.set_active(Some(existing));
@@ -1174,7 +1217,7 @@ impl ShellApp {
                 .error(format!("No plugin can open {}", path.display()));
             return;
         };
-        self.start_open(path, provider, preview, ctx);
+        self.start_open(path, provider, place, ctx);
     }
 
     /// The tab showing the preview, while it has no changes.
@@ -1192,7 +1235,11 @@ impl ShellApp {
             return;
         };
         let shown = self.win.docs.iter().find(|d| d.path() == Some(&path));
-        let loading = self.win.pending.iter().any(|p| p.preview && p.path == path);
+        let loading = self
+            .win
+            .pending
+            .iter()
+            .any(|p| p.place == Place::Preview && p.path == path);
         if shown.is_some_and(|d| d.is_dirty()) || (shown.is_none() && !loading) {
             self.win.preview = None;
         }
@@ -1208,10 +1255,12 @@ impl ShellApp {
                         Ok(loaded) => {
                             self.settings.remember_recent(&done.path);
                             let doc = self.providers[done.provider].finish(loaded);
-                            if done.preview {
-                                self.put_in_preview(doc, done.path);
-                            } else {
-                                self.replace_blank_or_push(doc);
+                            match done.place {
+                                Place::Preview => self.put_in_preview(doc, done.path),
+                                Place::Tab => self.replace_blank_or_push(doc),
+                                // Between frames: a window cannot open in the
+                                // middle of another's.
+                                Place::NewWindow => self.new_windows.push(doc),
                             }
                         }
                         Err(e) => self
@@ -1227,6 +1276,50 @@ impl ShellApp {
                 }
             }
         }
+    }
+
+    /// Make every window's tabs follow a file or folder renamed or deleted
+    /// on disk. A renamed file's tab takes the new name; one whose kind
+    /// cannot follow opens again from there. A deleted file's tab closes,
+    /// unless it has unsaved changes, which stay to be saved somewhere.
+    fn apply_file_change(&mut self, change: FileChange, ctx: &egui::Context) {
+        let front = self.cur;
+        for i in 0..self.windows.len() {
+            self.switch_to(i);
+            let mut tab = self.win.docs.len();
+            while tab > 0 {
+                tab -= 1;
+                let Some(old) = self.win.docs[tab].path().map(Path::to_path_buf) else {
+                    continue;
+                };
+                match &change {
+                    FileChange::Deleted(path) if old.starts_with(path) => {
+                        if !self.win.docs[tab].is_dirty() {
+                            self.remove_tab(tab);
+                        }
+                    }
+                    FileChange::Renamed { from, to } if old.starts_with(from) => {
+                        let Ok(rest) = old.strip_prefix(from) else {
+                            continue;
+                        };
+                        let new = if rest.as_os_str().is_empty() {
+                            to.clone()
+                        } else {
+                            to.join(rest)
+                        };
+                        if self.win.preview.as_ref() == Some(&old) {
+                            self.win.preview = Some(new.clone());
+                        }
+                        if !self.win.docs[tab].follow_move(&new) && !self.win.docs[tab].is_dirty() {
+                            let _ = self.take_tab(tab);
+                            self.open_path(new, Place::Tab, ctx);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.switch_to(front.min(self.windows.len() - 1));
     }
 
     /// Into the preview tab, taking the place of the file it showed.
@@ -1427,7 +1520,7 @@ impl ShellApp {
                 }
                 if let Some(paths) = dialog.pick_files() {
                     for path in paths {
-                        self.open_path(path, false, ctx);
+                        self.open_path(path, Place::Tab, ctx);
                     }
                 }
             }
@@ -1591,8 +1684,15 @@ impl ShellApp {
                         self.win.focus_document = true;
                     }
                     Action::FocusDocument => self.win.focus_document = true,
-                    Action::OpenPath(path) => self.open_path(path, false, ctx),
-                    Action::OpenPathPreview(path) => self.open_path(path, true, ctx),
+                    Action::OpenPath(path) => self.open_path(path, Place::Tab, ctx),
+                    Action::OpenPathPreview(path) => self.open_path(path, Place::Preview, ctx),
+                    Action::OpenPathInNewWindow(path) => {
+                        self.open_path(path, Place::NewWindow, ctx);
+                    }
+                    Action::Renamed { from, to } => {
+                        self.file_changes.push(FileChange::Renamed { from, to });
+                    }
+                    Action::Deleted(path) => self.file_changes.push(FileChange::Deleted(path)),
                     Action::OpenPathAs { path, kind } => self.open_path_as(path, kind, ctx),
                     Action::OpenText { title, text } => {
                         let doc = (0..self.providers.len())
@@ -3001,6 +3101,12 @@ impl ShellApp {
         for tab_move in std::mem::take(&mut self.tab_moves) {
             self.apply_tab_move(tab_move);
         }
+        for doc in std::mem::take(&mut self.new_windows) {
+            self.open_window_with(doc, None, None);
+        }
+        for change in std::mem::take(&mut self.file_changes) {
+            self.apply_file_change(change, ctx);
+        }
         self.retire_windows(Some(ctx));
 
         // What is about the app rather than one window happens in the window
@@ -3105,7 +3211,7 @@ impl ShellApp {
                 .into_iter()
                 .filter_map(|f| f.path)
             {
-                self.open_path(path, false, ctx);
+                self.open_path(path, Place::Tab, ctx);
             }
 
             if ctx.input(|i| i.viewport().close_requested()) && !self.on_close_button() {

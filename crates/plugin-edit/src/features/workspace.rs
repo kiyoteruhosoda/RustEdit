@@ -20,7 +20,8 @@
 //! are as it left them: a file changed from outside is left alone.
 //!
 //! The sidebar shows the folder as a tree ([`super::explorer`]): a click
-//! opens a file in the preview tab, a double click in a tab of its own.
+//! opens a file in the preview tab, a double click in a tab of its own; a
+//! right click renames, deletes or opens in a new window.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -614,6 +615,12 @@ impl Plugin for WorkspacePlugin {
         match tree.show(ui, active.as_deref()) {
             Some(Click::Preview(path)) => cx.actions.push(Action::OpenPathPreview(path)),
             Some(Click::Open(path)) => cx.actions.push(Action::OpenPath(path)),
+            Some(Click::OpenInNewWindow(path)) => {
+                cx.actions.push(Action::OpenPathInNewWindow(path));
+            }
+            Some(Click::Renamed { from, to }) => cx.actions.push(Action::Renamed { from, to }),
+            Some(Click::Deleted(path)) => cx.actions.push(Action::Deleted(path)),
+            Some(Click::Failed(message)) => cx.actions.error(message),
             None => {}
         }
     }

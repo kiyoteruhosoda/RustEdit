@@ -1240,6 +1240,17 @@ impl DocumentView for TextDocument {
         Ok(())
     }
 
+    fn follow_move(&mut self, to: &Path) -> bool {
+        self.title = title_of(to);
+        self.path = Some(to.to_path_buf());
+        // A rename keeps the file's time, so a later change on disk still
+        // shows; read it again in case the new place is another drive.
+        if let Ok(mtime) = std::fs::metadata(to).and_then(|m| m.modified()) {
+            self.disk_mtime = Some(mtime);
+        }
+        true
+    }
+
     fn reload(&mut self) -> Result<(), String> {
         let Some(path) = self.path.clone() else {
             return Err("The document has no file to reload from.".to_string());

@@ -1634,3 +1634,89 @@ fn the_sidebar_shows_while_a_workspace_is_open() {
     app.press(Key::E, Modifiers::COMMAND | Modifiers::SHIFT);
     assert!(app.shell.sidebar_shown());
 }
+
+#[test]
+fn a_renamed_file_keeps_its_tab_and_unsaved_text() {
+    let mut app = App::new();
+    let a = app.write("a.txt", "a\n");
+    app.open(&a);
+    app.frame();
+    app.type_text("x");
+    let b = app.dir.path().join("b.txt");
+    std::fs::rename(&a, &b).unwrap();
+    app.shell.request(Action::Renamed {
+        from: a.clone(),
+        to: b.clone(),
+    });
+    app.frame();
+    app.frame();
+    assert_eq!(app.shell.tab_titles(0), ["b.txt"]);
+    assert_eq!(app.text().path(), Some(b.as_path()));
+    assert!(app.text().is_dirty());
+
+    app.press(Key::S, Modifiers::COMMAND);
+    assert_eq!(std::fs::read_to_string(&b).unwrap(), "xa\n");
+    assert!(!a.exists());
+}
+
+#[test]
+fn files_in_a_renamed_folder_follow_it() {
+    let mut app = App::new();
+    let old = app.dir.path().join("old");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("a.txt"), "a\n").unwrap();
+    app.open(&old.join("a.txt"));
+    let new = app.dir.path().join("new");
+    std::fs::rename(&old, &new).unwrap();
+    app.shell.request(Action::Renamed {
+        from: old,
+        to: new.clone(),
+    });
+    app.frame();
+    app.frame();
+    assert_eq!(app.text().path(), Some(new.join("a.txt").as_path()));
+}
+
+#[test]
+fn deleting_a_file_closes_its_tab_unless_it_has_unsaved_changes() {
+    let mut app = App::new();
+    let a = app.write("a.txt", "a\n");
+    let b = app.write("b.txt", "b\n");
+    app.open(&a);
+    app.open(&b);
+    app.frame();
+    app.type_text("x");
+    for path in [&a, &b] {
+        std::fs::remove_file(path).unwrap();
+        app.shell.request(Action::Deleted(path.clone()));
+    }
+    app.frame();
+    app.frame();
+    assert_eq!(app.shell.tab_titles(0), ["b.txt"]);
+    assert!(app.text().is_dirty());
+}
+
+#[test]
+fn open_in_new_window_moves_an_open_tab_out_or_loads_the_file_there() {
+    let mut app = App::new();
+    let a = app.write("a.txt", "a\n");
+    let b = app.write("b.txt", "b\n");
+    let c = app.write("c.txt", "c\n");
+    app.open(&a);
+    app.open(&b);
+
+    app.shell.request(Action::OpenPathInNewWindow(a.clone()));
+    app.until("a second window", |shell| shell.window_count() == 2);
+    assert_eq!(app.shell.tab_titles(0), ["b.txt"]);
+    assert_eq!(app.shell.tab_titles(1), ["a.txt"]);
+
+    app.shell.request(Action::OpenPathInNewWindow(c.clone()));
+    app.until("a third window", |shell| shell.window_count() == 3);
+    assert_eq!(app.shell.tab_titles(2), ["c.txt"]);
+
+    // Alone in its window already: no other window opens.
+    app.shell.request(Action::OpenPathInNewWindow(c));
+    app.frame();
+    app.frame();
+    assert_eq!(app.shell.window_count(), 3);
+}

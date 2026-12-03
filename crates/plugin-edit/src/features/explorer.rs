@@ -7,6 +7,11 @@
 //! Folders are read when opened and read again every few seconds while
 //! they show, so files made or removed outside the app turn up by
 //! themselves.
+//!
+//! A right click offers: open in a new window (files), rename in place
+//! (Enter keeps, Escape gives up) and delete, after asking (to the Recycle
+//! Bin on Windows). Tabs showing a renamed file follow it; tabs showing a
+//! deleted one close, unless they have unsaved changes.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -47,6 +52,23 @@ pub enum Click {
     Preview(PathBuf),
     /// Into a tab of its own.
     Open(PathBuf),
+    /// Into a window of its own.
+    OpenInNewWindow(PathBuf),
+    /// Renamed on disk.
+    Renamed { from: PathBuf, to: PathBuf },
+    /// Deleted from disk.
+    Deleted(PathBuf),
+    /// Something could not be done: say so.
+    Failed(String),
+}
+
+/// A name being typed in place of a row's.
+struct Renaming {
+    path: PathBuf,
+    text: String,
+    /// The edit box has not shown yet: it takes the focus and selects the
+    /// name without its extension when it does.
+    fresh: bool,
 }
 
 struct Listing {
@@ -62,6 +84,9 @@ pub struct FileTree {
     listings: HashMap<PathBuf, Listing>,
     /// Scroll this row into view when it next shows.
     reveal: Option<PathBuf>,
+    renaming: Option<Renaming>,
+    /// Asking whether to delete this.
+    confirm_delete: Option<Entry>,
 }
 
 impl FileTree {
@@ -72,6 +97,8 @@ impl FileTree {
             expanded: HashSet::new(),
             listings: HashMap::new(),
             reveal: None,
+            renaming: None,
+            confirm_delete: None,
         }
     }
 
@@ -99,6 +126,62 @@ impl FileTree {
 
     pub fn collapse_all(&mut self) {
         self.expanded.clear();
+    }
+
+    /// Start typing a new name for `path` in its row.
+    pub fn start_rename(&mut self, path: &Path) {
+        let text = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        self.renaming = Some(Renaming {
+            path: path.to_path_buf(),
+            text,
+            fresh: true,
+        });
+    }
+
+    /// Ask whether to delete `entry`.
+    pub fn ask_delete(&mut self, entry: Entry) {
+        self.confirm_delete = Some(entry);
+    }
+
+    /// What is waiting to be deleted, if the question is showing.
+    pub fn asking_to_delete(&self) -> Option<&Path> {
+        self.confirm_delete.as_ref().map(|e| e.path.as_path())
+    }
+
+    /// Rename `from` to `name` in the same folder, keeping the tree as it
+    /// was: an open folder stays open under its new name.
+    pub fn rename(&mut self, from: &Path, name: &str) -> Result<PathBuf, String> {
+        let to = rename_entry(from, name)?;
+        if to != from {
+            let moved: Vec<PathBuf> = self
+                .expanded
+                .iter()
+                .filter(|p| p.starts_with(from))
+                .cloned()
+                .collect();
+            for old in moved {
+                self.expanded.remove(&old);
+                let rest = old.strip_prefix(from).unwrap_or(Path::new(""));
+                self.expanded.insert(if rest.as_os_str().is_empty() {
+                    to.clone()
+                } else {
+                    to.join(rest)
+                });
+            }
+            self.refresh();
+        }
+        Ok(to)
+    }
+
+    /// Delete `path`, a file or a whole folder.
+    pub fn delete(&mut self, path: &Path) -> Result<(), String> {
+        delete_entry(path)?;
+        self.expanded.retain(|p| !p.starts_with(path));
+        self.refresh();
+        Ok(())
     }
 
     /// Read every folder again on the next frame.
@@ -219,16 +302,30 @@ impl FileTree {
             x += 18.0;
             let ink = p.ink;
             let room = (rect.right() - x - 4.0).max(0.0);
-            let name = theme::fit_width(&row.entry.name, room, |s| {
-                ui.fonts(|f| f.layout_no_wrap(s.to_string(), font.clone(), ink).size().x)
-            });
-            ui.painter().text(
-                egui::pos2(x, mid),
-                egui::Align2::LEFT_CENTER,
-                name,
-                font.clone(),
-                ink,
-            );
+            let editing = self
+                .renaming
+                .as_ref()
+                .is_some_and(|r| r.path == row.entry.path);
+            if editing {
+                let name_rect = egui::Rect::from_min_max(
+                    egui::pos2(x - 2.0, rect.top()),
+                    egui::pos2(rect.right() - 2.0, rect.bottom()),
+                );
+                if let Some(done) = self.show_rename_box(ui, name_rect) {
+                    click = done.or(click);
+                }
+            } else {
+                let name = theme::fit_width(&row.entry.name, room, |s| {
+                    ui.fonts(|f| f.layout_no_wrap(s.to_string(), font.clone(), ink).size().x)
+                });
+                ui.painter().text(
+                    egui::pos2(x, mid),
+                    egui::Align2::LEFT_CENTER,
+                    name,
+                    font.clone(),
+                    ink,
+                );
+            }
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &row.entry.name)
             });
@@ -236,6 +333,23 @@ impl FileTree {
                 response.scroll_to_me(None);
             }
             let response = response.on_hover_text(row.entry.path.to_string_lossy());
+            response.context_menu(|ui| {
+                if !row.entry.is_dir && ui.button("Open in new window").clicked() {
+                    click = Some(Click::OpenInNewWindow(row.entry.path.clone()));
+                    ui.close_menu();
+                }
+                if ui.button("Rename…").clicked() {
+                    self.start_rename(&row.entry.path);
+                    ui.close_menu();
+                }
+                if ui.button("Delete").clicked() {
+                    self.ask_delete(row.entry.clone());
+                    ui.close_menu();
+                }
+            });
+            if editing {
+                continue;
+            }
             if row.entry.is_dir {
                 if response.clicked() {
                     toggle = Some(row.entry.path);
@@ -248,11 +362,186 @@ impl FileTree {
         }
         // Not in the tree (a file just removed, say): stop looking for it.
         self.reveal = None;
+        // Its row went away (removed from outside, or a folder closed).
+        if let Some(path) = self
+            .renaming
+            .as_ref()
+            .filter(|r| !r.fresh)
+            .map(|r| r.path.clone())
+            && !self.rows().iter().any(|r| r.entry.path == path)
+        {
+            self.renaming = None;
+        }
         if let Some(dir) = toggle {
             self.toggle(&dir);
         }
+        if let Some(done) = self.show_delete_question(ui.ctx()) {
+            click = Some(done);
+        }
         click
     }
+
+    /// The edit box of a row being renamed. `Some` once it is done with:
+    /// holding what came of it, if anything.
+    fn show_rename_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect) -> Option<Option<Click>> {
+        let renaming = self.renaming.as_mut()?;
+        let id = egui::Id::new("explorer_rename");
+        let edit = egui::TextEdit::singleline(&mut renaming.text)
+            .id(id)
+            .margin(egui::vec2(2.0, 0.0));
+        let response = ui.put(rect, edit);
+        if renaming.fresh {
+            renaming.fresh = false;
+            response.request_focus();
+            // The name without its extension, as Explorer and VS Code do.
+            let stem = match renaming.text.rfind('.') {
+                Some(0) | None => renaming.text.chars().count(),
+                Some(dot) => renaming.text[..dot].chars().count(),
+            };
+            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
+                state
+                    .cursor
+                    .set_char_range(Some(egui::text::CCursorRange::two(
+                        egui::text::CCursor::new(0),
+                        egui::text::CCursor::new(stem),
+                    )));
+                state.store(ui.ctx(), id);
+            }
+            return None;
+        }
+        if !response.lost_focus() {
+            return None;
+        }
+        let renaming = self.renaming.take()?;
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            return Some(None);
+        }
+        let from = renaming.path;
+        Some(Some(match self.rename(&from, &renaming.text) {
+            Ok(to) if to == from => return Some(None),
+            Ok(to) => Click::Renamed { from, to },
+            Err(e) => Click::Failed(e),
+        }))
+    }
+
+    fn show_delete_question(&mut self, ctx: &egui::Context) -> Option<Click> {
+        let entry = self.confirm_delete.clone()?;
+        let mut answer = None;
+        let modal = egui::Modal::new(egui::Id::new("explorer_delete")).show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            let what = if entry.is_dir {
+                format!("Delete the folder “{}” and everything in it?", entry.name)
+            } else {
+                format!("Delete “{}”?", entry.name)
+            };
+            ui.label(egui::RichText::new(what).strong());
+            ui.label(if cfg!(windows) {
+                "It goes to the Recycle Bin."
+            } else {
+                "This cannot be undone."
+            });
+            ui.label("Open tabs with unsaved changes stay open.");
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button("Delete").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    answer = Some(true);
+                }
+                if ui.button("Cancel").clicked() {
+                    answer = Some(false);
+                }
+            });
+        });
+        if modal.should_close() && answer.is_none() {
+            answer = Some(false);
+        }
+        match answer? {
+            true => {
+                self.confirm_delete = None;
+                Some(match self.delete(&entry.path) {
+                    Ok(()) => Click::Deleted(entry.path),
+                    Err(e) => Click::Failed(e),
+                })
+            }
+            false => {
+                self.confirm_delete = None;
+                None
+            }
+        }
+    }
+}
+
+/// Rename `from` to `name` in the same folder. Returns the new path, the
+/// same one when the name did not change.
+pub fn rename_entry(from: &Path, name: &str) -> Result<PathBuf, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("A name is needed.".to_string());
+    }
+    if name.contains(['/', '\\']) || name == "." || name == ".." {
+        return Err(format!("“{name}” cannot be a file name."));
+    }
+    let Some(folder) = from.parent() else {
+        return Err("This cannot be renamed.".to_string());
+    };
+    let to = folder.join(name);
+    if to == from {
+        return Ok(to);
+    }
+    // Only the case changing (on Windows the same file): a plain rename.
+    let same = from
+        .file_name()
+        .is_some_and(|old| old.to_string_lossy().to_lowercase() == name.to_lowercase());
+    if to.exists() && !same {
+        return Err(format!("“{name}” already exists here."));
+    }
+    std::fs::rename(from, &to).map_err(|e| format!("Could not rename: {e}"))?;
+    Ok(to)
+}
+
+/// Delete a file, or a folder with everything in it. On Windows it goes to
+/// the Recycle Bin.
+pub fn delete_entry(path: &Path) -> Result<(), String> {
+    let result = if cfg!(windows) {
+        recycle(path)
+    } else if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+        std::fs::remove_dir_all(path).map_err(|e| e.to_string())
+    } else {
+        std::fs::remove_file(path).map_err(|e| e.to_string())
+    };
+    result.map_err(|e| format!("Could not delete: {e}"))
+}
+
+#[cfg(windows)]
+fn recycle(path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
+        SHFileOperationW,
+    };
+    use windows::core::PCWSTR;
+    // The list of paths ends with two NULs.
+    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+    from.extend([0, 0]);
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(from.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO.0 | FOF_NOCONFIRMATION.0 | FOF_NOERRORUI.0 | FOF_SILENT.0) as u16,
+        ..Default::default()
+    };
+    // SAFETY: `op` and the path it points to live until the call returns.
+    let code = unsafe { SHFileOperationW(&mut op) };
+    if code != 0 {
+        return Err(format!("error {code:#x}"));
+    }
+    if op.fAnyOperationsAborted.as_bool() {
+        return Err("cancelled".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn recycle(_path: &Path) -> Result<(), String> {
+    unreachable!("the Recycle Bin is Windows only")
 }
 
 /// The folders and files in `dir`, folders first, each sorted by name
@@ -372,5 +661,52 @@ mod tests {
         std::fs::write(dir.path().join("c.txt"), "c").unwrap();
         tree.refresh();
         assert!(names(&tree.rows()).contains(&"c.txt".to_string()));
+    }
+
+    #[test]
+    fn rename_keeps_the_folder_and_an_open_folder_stays_open() {
+        let dir = folder();
+        let mut tree = FileTree::new(dir.path());
+        let notes = dir.path().join("notes");
+        tree.toggle(&notes);
+        tree.toggle(&notes.join("old"));
+        let to = tree.rename(&notes, "memo").unwrap();
+        assert_eq!(to, dir.path().join("memo"));
+        assert!(tree.is_expanded(&to));
+        assert!(tree.is_expanded(&to.join("old")));
+        assert!(names(&tree.rows()).contains(&"    2025.txt".to_string()));
+    }
+
+    #[test]
+    fn rename_refuses_a_name_taken_or_unusable() {
+        let dir = folder();
+        let a = dir.path().join("A.txt");
+        assert!(
+            rename_entry(&a, "b.txt")
+                .unwrap_err()
+                .contains("already exists")
+        );
+        assert!(rename_entry(&a, "  ").is_err());
+        assert!(rename_entry(&a, "x/y.txt").is_err());
+        assert!(rename_entry(&a, "..").is_err());
+        // Unchanged: nothing to do.
+        assert_eq!(rename_entry(&a, "A.txt").unwrap(), a);
+        // Only the case: allowed, even where the file system ignores case.
+        let lower = rename_entry(&a, "a.txt").unwrap();
+        assert!(lower.exists());
+        assert_eq!(std::fs::read_to_string(lower).unwrap(), "a");
+    }
+
+    #[test]
+    fn delete_removes_a_file_or_a_whole_folder() {
+        let dir = folder();
+        let mut tree = FileTree::new(dir.path());
+        let notes = dir.path().join("notes");
+        tree.toggle(&notes);
+        tree.delete(&dir.path().join("b.txt")).unwrap();
+        tree.delete(&notes).unwrap();
+        assert!(!notes.exists());
+        assert!(!tree.is_expanded(&notes));
+        assert_eq!(names(&tree.rows()), ["A.txt", "work.rews"]);
     }
 }

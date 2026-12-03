@@ -49,6 +49,11 @@ pub trait DocumentView: Any {
         Err("This document cannot be saved.".to_string())
     }
     /// Read the file again, dropping unsaved changes.
+    /// The file was renamed or moved to `to`: show it from there. Returns
+    /// false for a kind that cannot, which the shell then opens again.
+    fn follow_move(&mut self, _to: &Path) -> bool {
+        false
+    }
     fn reload(&mut self) -> Result<(), String> {
         Err("This document cannot be reloaded.".to_string())
     }
@@ -175,6 +180,18 @@ pub enum Action {
     /// other way keeps it as an ordinary tab. A file open already is shown
     /// where it is.
     OpenPathPreview(PathBuf),
+    /// Open a file in a window of its own. A file open already moves out of
+    /// its window into a new one, unless it is alone there.
+    OpenPathInNewWindow(PathBuf),
+    /// A plugin renamed or moved a file or folder: the tabs showing it, or
+    /// files in it, follow ([`DocumentView::follow_move`]).
+    Renamed {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    /// A plugin deleted a file or folder: the tabs showing it, or files in
+    /// it, close, unless they have unsaved changes.
+    Deleted(PathBuf),
     /// Open a file as a particular [`DocumentProvider::kind`], replacing the
     /// tab that already shows it.
     OpenPathAs {
