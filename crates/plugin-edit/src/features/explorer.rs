@@ -16,6 +16,13 @@
 //! and delete, after asking (to the Recycle Bin on Windows). A new folder
 //! starts as "New folder" with its name ready to type over. Tabs showing a renamed file follow it; tabs showing a
 //! deleted one close, unless they have unsaved changes.
+//!
+//! A file or folder dragged onto a folder moves into it; dropped on a file,
+//! it moves into that file's folder, and below the rows, into the workspace
+//! folder (as in VS Code). The folder it would land in lights up with what
+//! it holds; a closed folder opens when held over for a moment, and the tree
+//! scrolls when the pointer nears its top or bottom. Escape gives up. Tabs
+//! showing a moved file follow it, as with a rename.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -32,6 +39,11 @@ const HIDDEN_NAMES: [&str; 1] = [".git"];
 const INDENT: f32 = 12.0;
 /// The name a new folder starts with.
 const NEW_FOLDER: &str = "New folder";
+/// A closed folder held over this long while dragging opens.
+const SPRING_OPEN: Duration = Duration::from_millis(700);
+/// While dragging, the tree scrolls when the pointer is this close to its
+/// top or bottom edge, in points.
+const EDGE: f32 = 24.0;
 
 /// One file or folder in a folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +80,10 @@ pub enum Click {
     Failed(String),
 }
 
+/// The drag-and-drop payload: a file or folder of the tree being dragged.
+#[derive(Clone, Debug)]
+struct Dragged(Entry);
+
 /// A name being typed in place of a row's.
 struct Renaming {
     path: PathBuf,
@@ -93,6 +109,8 @@ pub struct FileTree {
     renaming: Option<Renaming>,
     /// Asking whether to delete this.
     confirm_delete: Option<Entry>,
+    /// While dragging: the closed folder held over, and since when.
+    spring: Option<(PathBuf, Instant)>,
 }
 
 impl FileTree {
@@ -105,6 +123,7 @@ impl FileTree {
             reveal: None,
             renaming: None,
             confirm_delete: None,
+            spring: None,
         }
     }
 
@@ -176,24 +195,45 @@ impl FileTree {
     pub fn rename(&mut self, from: &Path, name: &str) -> Result<PathBuf, String> {
         let to = rename_entry(from, name)?;
         if to != from {
-            let moved: Vec<PathBuf> = self
-                .expanded
-                .iter()
-                .filter(|p| p.starts_with(from))
-                .cloned()
-                .collect();
-            for old in moved {
-                self.expanded.remove(&old);
-                let rest = old.strip_prefix(from).unwrap_or(Path::new(""));
-                self.expanded.insert(if rest.as_os_str().is_empty() {
-                    to.clone()
-                } else {
-                    to.join(rest)
-                });
-            }
+            self.follow_expanded(from, &to);
             self.refresh();
         }
         Ok(to)
+    }
+
+    /// Move `from` into the folder `folder`, keeping its name; an open
+    /// folder stays open. `folder` opens and the moved row comes into view.
+    /// `None` when it is in that folder already.
+    pub fn move_into(&mut self, from: &Path, folder: &Path) -> Result<Option<PathBuf>, String> {
+        let Some(to) = move_entry(from, folder)? else {
+            return Ok(None);
+        };
+        self.follow_expanded(from, &to);
+        if folder != self.root {
+            self.expanded.insert(folder.to_path_buf());
+        }
+        self.refresh();
+        self.reveal(&to);
+        Ok(Some(to))
+    }
+
+    /// Folders open under `from` stay open under `to`.
+    fn follow_expanded(&mut self, from: &Path, to: &Path) {
+        let moved: Vec<PathBuf> = self
+            .expanded
+            .iter()
+            .filter(|p| p.starts_with(from))
+            .cloned()
+            .collect();
+        for old in moved {
+            self.expanded.remove(&old);
+            let rest = old.strip_prefix(from).unwrap_or(Path::new(""));
+            self.expanded.insert(if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                to.join(rest)
+            });
+        }
     }
 
     /// Delete `path`, a file or a whole folder.
@@ -279,6 +319,13 @@ impl FileTree {
         let mut click = None;
         let mut toggle = None;
         let mut new_folder_in: Option<PathBuf> = None;
+        let dragged = egui::DragAndDrop::payload::<Dragged>(ui.ctx()).map(|d| d.0.clone());
+        // The folder a drop would land in, and the row held over.
+        let mut held_over: Option<(PathBuf, Row)> = None;
+        let mut dropped: Option<(Entry, PathBuf)> = None;
+        let mut row_rects: Vec<(PathBuf, egui::Rect)> = Vec::new();
+        // Under the rows, so the light of a drop target does not cover them.
+        let backdrop = ui.painter().add(egui::Shape::Noop);
         let rows = self.rows();
         if rows.is_empty() {
             ui.label(egui::RichText::new("This folder is empty").color(p.ink_dim));
@@ -286,10 +333,40 @@ impl FileTree {
         ui.spacing_mut().item_spacing.y = 0.0;
         for row in rows {
             let width = ui.available_width();
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::click());
+            let editing = self
+                .renaming
+                .as_ref()
+                .is_some_and(|r| r.path == row.entry.path);
+            let sense = if editing {
+                egui::Sense::click()
+            } else {
+                egui::Sense::click_and_drag()
+            };
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(width, row_height), sense);
+            row_rects.push((row.entry.path.clone(), rect));
+            if !editing {
+                response.dnd_set_drag_payload(Dragged(row.entry.clone()));
+            }
+            // Onto a folder: into it. Onto a file: beside it.
+            let target = if row.entry.is_dir {
+                Some(row.entry.path.clone())
+            } else {
+                row.entry.path.parent().map(Path::to_path_buf)
+            };
+            if let Some(target) = target {
+                if response.dnd_hover_payload::<Dragged>().is_some() {
+                    held_over = Some((target.clone(), row.clone()));
+                }
+                if let Some(d) = response.dnd_release_payload::<Dragged>() {
+                    dropped = Some((d.0.clone(), target));
+                }
+            }
             let is_active = active == Some(row.entry.path.as_path());
-            if is_active {
+            let is_dragged = dragged.as_ref().is_some_and(|d| d.path == row.entry.path);
+            if is_dragged {
+                ui.painter()
+                    .rect_filled(rect, 3.0, ui.visuals().widgets.hovered.weak_bg_fill);
+            } else if is_active {
                 ui.painter()
                     .rect_filled(rect, 3.0, p.accent.gamma_multiply(0.22));
             } else if response.hovered() {
@@ -323,10 +400,6 @@ impl FileTree {
             x += 18.0;
             let ink = p.ink;
             let room = (rect.right() - x - 4.0).max(0.0);
-            let editing = self
-                .renaming
-                .as_ref()
-                .is_some_and(|r| r.path == row.entry.path);
             if editing {
                 let name_rect = egui::Rect::from_min_max(
                     egui::pos2(x - 2.0, rect.top()),
@@ -402,8 +475,57 @@ impl FileTree {
         }
         // Below the rows: a right click there is about the workspace folder.
         let rest = ui.available_height().max(row_height * 2.0);
-        let (_, below) =
+        let (below_rect, below) =
             ui.allocate_exact_size(egui::vec2(ui.available_width(), rest), egui::Sense::click());
+        if below.dnd_hover_payload::<Dragged>().is_some() {
+            held_over = None;
+        }
+        if let Some(d) = below.dnd_release_payload::<Dragged>() {
+            dropped = Some((d.0.clone(), self.root.clone()));
+        }
+        if let Some(entry) = &dragged {
+            let target = if below.contains_pointer() {
+                Some(self.root.clone())
+            } else {
+                held_over.as_ref().map(|(t, _)| t.clone())
+            };
+            self.show_drag(
+                ui,
+                entry,
+                target.clone(),
+                held_over.map(|(_, r)| r),
+                &row_rects,
+                below_rect,
+            );
+            let painter = ui.painter();
+            if let Some(target) = target.filter(|t| can_move_into(&entry.path, t)) {
+                // The folder and what it holds, or the whole tree.
+                let lit = if target == self.root {
+                    row_rects
+                        .iter()
+                        .fold(below_rect, |all, (_, r)| all.union(*r))
+                } else {
+                    row_rects
+                        .iter()
+                        .filter(|(path, _)| path.starts_with(&target))
+                        .fold(egui::Rect::NOTHING, |all, (_, r)| all.union(*r))
+                };
+                if lit.is_positive() {
+                    painter.set(
+                        backdrop,
+                        egui::Shape::rect_filled(lit, 3.0, p.accent.gamma_multiply(0.14)),
+                    );
+                    painter.rect_stroke(
+                        lit,
+                        3.0,
+                        egui::Stroke::new(1.0_f32, p.accent.gamma_multiply(0.6)),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+        } else {
+            self.spring = None;
+        }
         below.context_menu(|ui| {
             if ui.button("New folder").clicked() {
                 new_folder_in = Some(self.root.clone());
@@ -437,7 +559,103 @@ impl FileTree {
         if let Some(done) = self.show_delete_question(ui.ctx()) {
             click = Some(done);
         }
+        if let Some((entry, folder)) = dropped {
+            self.spring = None;
+            if can_move_into(&entry.path, &folder) {
+                match self.move_into(&entry.path, &folder) {
+                    Ok(Some(to)) => {
+                        click = Some(Click::Renamed {
+                            from: entry.path,
+                            to,
+                        });
+                    }
+                    Ok(None) => {}
+                    Err(e) => click = Some(Click::Failed(e)),
+                }
+            }
+        }
         click
+    }
+
+    /// While `entry` is dragged: its name follows the pointer, a closed
+    /// folder held over opens after a moment, and the tree scrolls near its
+    /// edges. `target` is the folder a drop would land in.
+    fn show_drag(
+        &mut self,
+        ui: &mut egui::Ui,
+        entry: &Entry,
+        target: Option<PathBuf>,
+        over: Option<Row>,
+        row_rects: &[(PathBuf, egui::Rect)],
+        below: egui::Rect,
+    ) {
+        let ctx = ui.ctx().clone();
+        let allowed = target
+            .as_deref()
+            .is_some_and(|t| can_move_into(&entry.path, t));
+        if target.is_some() && !allowed && target.as_deref() != entry.path.parent() {
+            // Into itself, or a folder of its own.
+            ctx.set_cursor_icon(egui::CursorIcon::NoDrop);
+        }
+        // Spring a closed folder open.
+        let closed = over
+            .filter(|r| r.entry.is_dir && !r.expanded && can_move_into(&entry.path, &r.entry.path))
+            .map(|r| r.entry.path);
+        let held_since = self
+            .spring
+            .as_ref()
+            .filter(|(held, _)| closed.as_ref() == Some(held))
+            .map(|(_, since)| *since);
+        match (closed, held_since) {
+            (Some(dir), Some(since)) => {
+                let waited = since.elapsed();
+                if waited >= SPRING_OPEN {
+                    self.spring = None;
+                    self.toggle(&dir);
+                } else {
+                    ctx.request_repaint_after(SPRING_OPEN - waited);
+                }
+            }
+            (Some(dir), _) => {
+                self.spring = Some((dir, Instant::now()));
+                ctx.request_repaint_after(SPRING_OPEN);
+            }
+            (None, _) => self.spring = None,
+        }
+        let Some(pointer) = ctx.pointer_latest_pos() else {
+            return;
+        };
+        // Scroll near the edges, faster the closer.
+        let view = ui.clip_rect();
+        let tree_top = row_rects.first().map_or(below.top(), |(_, r)| r.top());
+        if view.x_range().contains(pointer.x) {
+            let speed = if pointer.y < view.top() + EDGE && tree_top < view.top() {
+                (view.top() + EDGE - pointer.y).min(EDGE * 2.0) / 2.0
+            } else if pointer.y > view.bottom() - EDGE && below.top() > view.bottom() {
+                -(pointer.y - (view.bottom() - EDGE)).min(EDGE * 2.0) / 2.0
+            } else {
+                0.0
+            };
+            if speed != 0.0 {
+                ui.scroll_with_delta(egui::vec2(0.0, speed));
+                ctx.request_repaint();
+            }
+        }
+        // The name under the pointer.
+        let icon = if entry.is_dir {
+            icons::FOLDER
+        } else {
+            icons::FILE
+        };
+        egui::Area::new(egui::Id::new("explorer_drag"))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(pointer + egui::vec2(14.0, 6.0))
+            .interactable(false)
+            .show(&ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.label(format!("{icon}  {}", entry.name));
+                });
+            });
     }
 
     /// The edit box of a row being renamed. `Some` once it is done with:
@@ -574,6 +792,42 @@ pub fn rename_entry(from: &Path, name: &str) -> Result<PathBuf, String> {
     }
     std::fs::rename(from, &to).map_err(|e| format!("Could not rename: {e}"))?;
     Ok(to)
+}
+
+/// Whether `from` may move into the folder `folder`: not into the folder it
+/// is in already, nor into itself or a folder inside it.
+pub fn can_move_into(from: &Path, folder: &Path) -> bool {
+    from.parent() != Some(folder) && !folder.starts_with(from)
+}
+
+/// Move `from` into the folder `folder`, keeping its name. Returns the new
+/// path, or `None` when it is in that folder already.
+pub fn move_entry(from: &Path, folder: &Path) -> Result<Option<PathBuf>, String> {
+    if from.parent() == Some(folder) {
+        return Ok(None);
+    }
+    let Some(name) = from.file_name() else {
+        return Err("This cannot be moved.".to_string());
+    };
+    if folder.starts_with(from) {
+        return Err(format!(
+            "“{}” cannot move into itself.",
+            name.to_string_lossy()
+        ));
+    }
+    let to = folder.join(name);
+    if to.exists() {
+        let into = folder
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| folder.to_string_lossy().to_string());
+        return Err(format!(
+            "“{}” already exists in “{into}”.",
+            name.to_string_lossy()
+        ));
+    }
+    std::fs::rename(from, &to).map_err(|e| format!("Could not move: {e}"))?;
+    Ok(Some(to))
 }
 
 /// Delete a file, or a folder with everything in it. On Windows it goes to
@@ -819,5 +1073,212 @@ mod tests {
         assert!(!notes.exists());
         assert!(!tree.is_expanded(&notes));
         assert_eq!(names(&tree.rows()), ["A.txt", "work.rews"]);
+    }
+
+    #[test]
+    fn a_file_moves_into_a_folder_and_an_open_folder_stays_open_when_moved() {
+        let dir = folder();
+        let root = dir.path();
+        let mut tree = FileTree::new(root);
+        tree.hide(root.join("work.rews"));
+        let to = tree
+            .move_into(&root.join("b.txt"), &root.join("notes"))
+            .unwrap();
+        assert_eq!(to, Some(root.join("notes/b.txt")));
+        assert_eq!(
+            std::fs::read_to_string(root.join("notes/b.txt")).unwrap(),
+            "b"
+        );
+        assert!(!root.join("b.txt").exists());
+        // The folder it went into opens, to show it.
+        assert!(tree.is_expanded(&root.join("notes")));
+
+        // A folder with an open folder inside moves out to the top.
+        tree.toggle(&root.join("notes/old"));
+        std::fs::create_dir(root.join("archive")).unwrap();
+        tree.refresh();
+        let moved = tree
+            .move_into(&root.join("notes"), &root.join("archive"))
+            .unwrap();
+        assert_eq!(moved, Some(root.join("archive/notes")));
+        assert!(tree.is_expanded(&root.join("archive/notes")));
+        assert!(tree.is_expanded(&root.join("archive/notes/old")));
+        assert!(root.join("archive/notes/old/2025.txt").exists());
+        assert_eq!(
+            names(&tree.rows()),
+            [
+                "archive",
+                "  notes",
+                "    old",
+                "      2025.txt",
+                "    b.txt",
+                "    today.txt",
+                "A.txt",
+            ]
+        );
+    }
+
+    #[test]
+    fn moving_refuses_itself_its_own_folders_and_a_name_taken() {
+        let dir = folder();
+        let root = dir.path();
+        let mut tree = FileTree::new(root);
+        let notes = root.join("notes");
+        // Where it is already: nothing to do.
+        assert_eq!(tree.move_into(&root.join("A.txt"), root).unwrap(), None);
+        assert!(!can_move_into(&root.join("A.txt"), root));
+        // Into itself or a folder inside it.
+        assert!(!can_move_into(&notes, &notes));
+        assert!(!can_move_into(&notes, &notes.join("old")));
+        assert!(tree.move_into(&notes, &notes.join("old")).is_err());
+        assert!(notes.join("old").is_dir());
+        // A name taken there.
+        std::fs::write(notes.join("A.txt"), "other").unwrap();
+        let err = tree.move_into(&root.join("A.txt"), &notes).unwrap_err();
+        assert!(err.contains("already exists"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(notes.join("A.txt")).unwrap(),
+            "other"
+        );
+        assert_eq!(std::fs::read_to_string(root.join("A.txt")).unwrap(), "a");
+        // A sibling folder whose name starts the same is not inside it.
+        std::fs::create_dir(root.join("notes2")).unwrap();
+        assert!(can_move_into(&notes, &root.join("notes2")));
+    }
+
+    /// Runs the tree in a bare window for one frame of `events`.
+    fn frame(ctx: &egui::Context, tree: &mut FileTree, events: Vec<egui::Event>) -> Option<Click> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(300.0, 400.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut click = None;
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| click = tree.show(ui, None));
+        });
+        click
+    }
+
+    /// Drags with the mouse from `from` to `to`, a few frames on the way,
+    /// and gives back what the tree said on the way and at the drop.
+    fn drag(
+        ctx: &egui::Context,
+        tree: &mut FileTree,
+        from: egui::Pos2,
+        to: egui::Pos2,
+    ) -> Vec<Click> {
+        use egui::{Event, PointerButton};
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut said = Vec::new();
+        said.extend(frame(ctx, tree, vec![Event::PointerMoved(from)]));
+        said.extend(frame(ctx, tree, vec![button(from, true)]));
+        for step in 1..=4 {
+            let at = from + (to - from) * (step as f32 / 4.0);
+            said.extend(frame(ctx, tree, vec![Event::PointerMoved(at)]));
+        }
+        said.extend(frame(ctx, tree, vec![Event::PointerMoved(to)]));
+        said.extend(frame(ctx, tree, vec![button(to, false)]));
+        said.extend(frame(ctx, tree, vec![]));
+        said
+    }
+
+    /// The middle of row `i` of the tree, in a window from `frame`.
+    fn row_at(ctx: &egui::Context, i: usize) -> egui::Pos2 {
+        let h = ctx.style().spacing.interact_size.y;
+        egui::pos2(60.0, h * i as f32 + h / 2.0)
+    }
+
+    #[test]
+    fn dragging_a_file_onto_a_folder_moves_it_there() {
+        let dir = folder();
+        let root = dir.path();
+        let mut tree = FileTree::new(root);
+        tree.hide(root.join("work.rews"));
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut tree, vec![]);
+        assert_eq!(names(&tree.rows()), ["notes", "A.txt", "b.txt"]);
+        // b.txt (row 2) onto notes (row 0).
+        let said = drag(&ctx, &mut tree, row_at(&ctx, 2), row_at(&ctx, 0));
+        assert_eq!(
+            said,
+            [Click::Renamed {
+                from: root.join("b.txt"),
+                to: root.join("notes/b.txt"),
+            }]
+        );
+        assert!(root.join("notes/b.txt").exists());
+        assert_eq!(
+            names(&tree.rows()),
+            ["notes", "  old", "  b.txt", "  today.txt", "A.txt"]
+        );
+    }
+
+    #[test]
+    fn dragging_onto_a_file_or_below_the_rows_moves_into_that_folder() {
+        let dir = folder();
+        let root = dir.path();
+        let mut tree = FileTree::new(root);
+        tree.hide(root.join("work.rews"));
+        tree.toggle(&root.join("notes"));
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut tree, vec![]);
+        assert_eq!(
+            names(&tree.rows()),
+            ["notes", "  old", "  today.txt", "A.txt", "b.txt"]
+        );
+        // A.txt (row 3) onto today.txt (row 2): into notes, beside it.
+        let said = drag(&ctx, &mut tree, row_at(&ctx, 3), row_at(&ctx, 2));
+        assert_eq!(
+            said,
+            [Click::Renamed {
+                from: root.join("A.txt"),
+                to: root.join("notes/A.txt"),
+            }]
+        );
+        assert_eq!(
+            names(&tree.rows()),
+            ["notes", "  old", "  A.txt", "  today.txt", "b.txt"]
+        );
+        // today.txt (row 3) below the rows: back to the workspace folder.
+        let said = drag(&ctx, &mut tree, row_at(&ctx, 3), row_at(&ctx, 12));
+        assert_eq!(
+            said,
+            [Click::Renamed {
+                from: root.join("notes/today.txt"),
+                to: root.join("today.txt"),
+            }]
+        );
+        assert!(root.join("today.txt").exists());
+    }
+
+    #[test]
+    fn dragging_a_folder_into_itself_or_where_it_is_does_nothing() {
+        let dir = folder();
+        let root = dir.path();
+        let mut tree = FileTree::new(root);
+        tree.hide(root.join("work.rews"));
+        tree.toggle(&root.join("notes"));
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut tree, vec![]);
+        // notes (row 0) onto its own folder old (row 1).
+        assert!(drag(&ctx, &mut tree, row_at(&ctx, 0), row_at(&ctx, 1)).is_empty());
+        // notes onto A.txt (row 3), which is where notes is already.
+        assert!(drag(&ctx, &mut tree, row_at(&ctx, 0), row_at(&ctx, 3)).is_empty());
+        assert!(root.join("notes/old/2025.txt").exists());
+        assert_eq!(
+            names(&tree.rows()),
+            ["notes", "  old", "  today.txt", "A.txt", "b.txt"]
+        );
     }
 }
