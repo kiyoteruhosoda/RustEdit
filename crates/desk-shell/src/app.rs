@@ -218,6 +218,10 @@ struct ShellWindow {
     /// The tab row and each tab in it, in this window's points.
     tab_bar: egui::Rect,
     tab_rects: Vec<egui::Rect>,
+    /// The tab row was last scrolled for this: the tab in front, how many
+    /// tabs, how many still loading. When it changes, the row scrolls to
+    /// show the tab in front (or the file that just started loading).
+    revealed: Option<(Option<usize>, usize, usize)>,
     drag: Option<TabDrag>,
     bring_to_front: bool,
     /// Move here on the next frame: the first window taking the place of
@@ -252,6 +256,7 @@ impl ShellWindow {
             outer_rect: None,
             tab_bar: egui::Rect::NOTHING,
             tab_rects: Vec::new(),
+            revealed: None,
             drag: None,
             bring_to_front: false,
             move_to: None,
@@ -2097,6 +2102,16 @@ impl ShellApp {
         let dragging = self.win.drag.as_ref().map(|d| d.tab);
         let can_create = (0..self.providers.len())
             .any(|i| self.provider_on(i) && self.providers[i].can_create());
+        // A tab that came to the front (opened, switched to, or left in
+        // front by a close) scrolls into view, so it is never active out of
+        // sight. A file that starts loading shows its place the same way.
+        let reveal_key = (self.win.active, self.win.docs.len(), self.win.pending.len());
+        let reveal = self.win.revealed != Some(reveal_key);
+        let new_pending = self
+            .win
+            .revealed
+            .is_none_or(|(_, _, pending)| self.win.pending.len() > pending);
+        self.win.revealed = Some(reveal_key);
         egui::ScrollArea::horizontal()
             .id_salt("tabs_scroll")
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -2209,11 +2224,17 @@ impl ShellApp {
                                 ui.max_rect().bottom() + 1.0,
                                 egui::Stroke::new(2.0_f32, p.accent),
                             );
+                            if reveal && !(new_pending && !self.win.pending.is_empty()) {
+                                // A little room beside it, so the next tab
+                                // shows it is there.
+                                ui.scroll_to_rect(whole.expand2(egui::vec2(24.0, 0.0)), None);
+                            }
                         }
                         rects.push(whole);
                         ui.add_space(8.0);
                     }
-                    for pending in &self.win.pending {
+                    let last_pending = self.win.pending.len().checked_sub(1);
+                    for (n, pending) in self.win.pending.iter().enumerate() {
                         let name = pending
                             .path
                             .file_name()
@@ -2227,8 +2248,17 @@ impl ShellApp {
                                     .x
                             })
                         });
-                        ui.label(RichText::new(name).small().color(p.ink_dim));
-                        ui.spinner();
+                        let label = ui.label(RichText::new(name).small().color(p.ink_dim));
+                        let spinner = ui.spinner();
+                        if reveal && new_pending && Some(n) == last_pending {
+                            ui.scroll_to_rect(
+                                label
+                                    .rect
+                                    .union(spinner.rect)
+                                    .expand2(egui::vec2(24.0, 0.0)),
+                                None,
+                            );
+                        }
                         ui.add_space(8.0);
                     }
                     if can_create

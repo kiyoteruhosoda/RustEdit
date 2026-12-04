@@ -816,6 +816,47 @@ fn wrapping_long_lines_is_each_windows_own() {
     assert_eq!(app.shell.window_flags(2).get("edit.wrap"), Some(true));
 }
 
+/// Whether tab `i` of the window in use shows whole within the window.
+fn tab_in_view(app: &App, i: usize) -> bool {
+    let rect = app.shell.tab_rects()[i];
+    rect.left() >= 0.0 && rect.right() <= 1200.0
+}
+
+/// Frames enough for egui's scrolling animation (at most 0.3 s) to end.
+fn settle(app: &mut App) {
+    for _ in 0..40 {
+        app.frame();
+    }
+}
+
+#[test]
+fn the_tab_in_front_scrolls_into_view_when_there_are_too_many_to_show() {
+    let mut app = App::new();
+    untitled(&mut app, 40);
+    settle(&mut app);
+    let last = app.shell.tab_rects().len() - 1;
+    assert_eq!(last, 39);
+    // Far more tabs than the row can show.
+    assert!(app.shell.tab_rects()[last].right() - app.shell.tab_rects()[0].left() > 2400.0);
+    // The new one, at the far end, shows.
+    assert!(tab_in_view(&app, last), "{:?}", app.shell.tab_rects()[last]);
+    assert!(!tab_in_view(&app, 0));
+    assert_eq!(app.shell.active_title().as_deref(), Some("Untitled 40"));
+
+    // Ctrl+Tab round to the first: back at the start of the row.
+    app.press(Key::Tab, Modifiers::COMMAND);
+    settle(&mut app);
+    assert_eq!(app.shell.active_title().as_deref(), Some("Untitled 1"));
+    assert!(tab_in_view(&app, 0), "{:?}", app.shell.tab_rects()[0]);
+    assert!(!tab_in_view(&app, last));
+
+    // Ctrl+Shift+Tab back to the last one.
+    app.press(Key::Tab, Modifiers::COMMAND | Modifiers::SHIFT);
+    settle(&mut app);
+    assert_eq!(app.shell.active_title().as_deref(), Some("Untitled 40"));
+    assert!(tab_in_view(&app, last));
+}
+
 #[test]
 fn a_tab_dragged_along_the_row_moves_there() {
     let mut app = App::new();
