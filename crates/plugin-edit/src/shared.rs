@@ -51,6 +51,11 @@ pub struct EditShared {
     /// A folder to search, asked for from the workspace tree: Find in files
     /// takes it when it next opens.
     pub grep_folder: Option<std::path::PathBuf>,
+    /// How wide East Asian Ambiguous characters (`※`, `○`, `×`, `α`) are on
+    /// the grid: as the editor's font draws them ([`EditShared::measure_ambiguous`]).
+    pub ambiguous: edicore_layout::AmbiguousWidth,
+    /// The monospace font stack `ambiguous` was measured for.
+    ambiguous_fonts: Option<Vec<String>>,
 }
 
 impl EditShared {
@@ -74,6 +79,9 @@ impl EditShared {
             workspace_held: Default::default(),
             workspace_root: None,
             grep_folder: None,
+            // Until measured: what the bundled Iosevka draws.
+            ambiguous: edicore_layout::AmbiguousWidth::Half,
+            ambiguous_fonts: None,
         }))
     }
 
@@ -131,12 +139,34 @@ impl EditShared {
                 WrapMode::NoWrap
             },
             tab_width: self.tab_width.max(1),
-            // Iosevka draws these half-width, so the grid has to agree.
-            ambiguous: edicore_layout::AmbiguousWidth::Half,
+            ambiguous: self.ambiguous,
             window_columns,
             // Wrapped rows fill to the window's edge, as the owner asked.
             word_wrap: false,
         }
+    }
+
+    /// Measure which East Asian Ambiguous characters the editor's font
+    /// draws full-width, when the font stack changed. A character the main
+    /// font (Consolas) lacks is drawn by a Japanese fallback font, full-width
+    /// (`※`); one it has keeps its narrow glyph (`×`). Counting either the
+    /// other way would let the caret stop in the middle of a glyph and
+    /// letters overlap.
+    pub fn measure_ambiguous(&mut self, fonts: &egui::text::Fonts, font: &egui::FontId) {
+        // The lock goes before measuring, which takes it again.
+        let stack = fonts
+            .lock()
+            .fonts
+            .definitions()
+            .families
+            .get(&font.family)
+            .cloned()
+            .unwrap_or_default();
+        if self.ambiguous_fonts.as_ref() == Some(&stack) {
+            return;
+        }
+        self.ambiguous = measured_ambiguous(|ch| fonts.glyph_width(font, ch));
+        self.ambiguous_fonts = Some(stack);
     }
 
     /// The renderer, rebuilt if the set of sources or the theme changed.
@@ -214,6 +244,19 @@ pub fn render_theme(p: &Palette) -> Theme {
     }
 }
 
+/// Which ambiguous characters are full-width, by the advance `width` gives
+/// each: more than one and a half times a digit's.
+pub fn measured_ambiguous(width: impl Fn(char) -> f32) -> edicore_layout::AmbiguousWidth {
+    let cell = width('0');
+    if !(cell.is_finite() && cell > 0.0) {
+        return edicore_layout::AmbiguousWidth::Half;
+    }
+    let wide: Vec<char> = edicore_layout::ambiguous_chars()
+        .filter(|&ch| width(ch) > cell * 1.5)
+        .collect();
+    edicore_layout::AmbiguousWidth::Measured(edicore_layout::WideAmbiguous::new(wide).intern())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,5 +269,34 @@ mod tests {
         assert_eq!(bins[9], 2);
         assert!(bin_rows([1].into_iter(), 100, 0).is_empty());
         assert_eq!(bin_rows([1].into_iter(), 0, 3), [0, 0, 0]);
+    }
+
+    #[test]
+    fn ambiguous_characters_are_as_wide_as_the_font_draws_them() {
+        use edicore_layout::{AmbiguousWidth, char_columns};
+        // A font that draws `※` and `○` across two cells, `×` in one.
+        let ambiguous = measured_ambiguous(|ch| match ch {
+            '※' | '○' => 14.0,
+            _ => 7.0,
+        });
+        assert_eq!(char_columns('※', ambiguous), 2);
+        assert_eq!(char_columns('○', ambiguous), 2);
+        assert_eq!(char_columns('×', ambiguous), 1);
+        assert_eq!(char_columns('a', ambiguous), 1);
+        assert_eq!(char_columns('あ', ambiguous), 2);
+        // A font that tells nothing leaves them half-width.
+        assert_eq!(measured_ambiguous(|_| 0.0), AmbiguousWidth::Half);
+    }
+
+    #[test]
+    fn the_layout_takes_the_measured_widths() {
+        let shared = EditShared::new();
+        shared.borrow_mut().ambiguous = measured_ambiguous(|ch| if ch == '※' { 14.0 } else { 7.0 });
+        let config = shared.borrow().layout_config(false, 80);
+        assert_eq!(edicore_layout::char_columns('※', config.ambiguous), 2);
+        assert_eq!(
+            edicore_layout::str_columns("※印", 0, 4, config.ambiguous),
+            4
+        );
     }
 }

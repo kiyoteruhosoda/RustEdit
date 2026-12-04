@@ -20,7 +20,10 @@ pub use edicore_text::{
 pub use metrics::FontMetrics;
 pub use row::{LineLayout, RowLayout, RowRef, LINE_RENDER_LIMIT};
 pub use snapshot::{Affinity, LayoutSnapshot};
-pub use width::{char_columns, str_columns, tab_columns, AmbiguousWidth};
+pub use width::{
+    ambiguous_chars, char_columns, is_ambiguous, str_columns, tab_columns, AmbiguousWidth,
+    WideAmbiguous,
+};
 pub use wrap::WrapMode;
 
 use std::ops::Range;
