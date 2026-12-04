@@ -5,6 +5,8 @@ pub mod explorer;
 pub mod external;
 pub mod find;
 pub mod goto;
+pub mod grep;
+pub mod grep_search;
 pub mod log_syntax;
 pub mod paper_bands;
 pub mod recovery;

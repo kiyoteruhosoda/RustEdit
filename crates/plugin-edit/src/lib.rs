@@ -28,6 +28,7 @@ pub fn plugins(config_dir: &Path) -> Vec<Box<dyn Plugin>> {
         )),
         Box::new(features::disk_changes::DiskChangesPlugin::new()),
         Box::new(features::find::FindPlugin::new(shared.clone())),
+        Box::new(features::grep::GrepPlugin::new(shared.clone())),
         Box::new(features::goto::GotoPlugin::new()),
         Box::new(features::text_tools::TextToolsPlugin::new()),
         Box::new(features::external::ExternalToolsPlugin::new(

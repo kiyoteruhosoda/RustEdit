@@ -630,6 +630,10 @@ impl Plugin for WorkspacePlugin {
             }
             Some(Click::Renamed { from, to }) => cx.actions.push(Action::Renamed { from, to }),
             Some(Click::Deleted(path)) => cx.actions.push(Action::Deleted(path)),
+            Some(Click::FindIn(dir)) => {
+                self.shared.borrow_mut().grep_folder = Some(dir);
+                cx.actions.push(Action::RunCommand("grep.open".to_string()));
+            }
             Some(Click::Failed(message)) => cx.actions.error(message),
             None => {}
         }
@@ -688,6 +692,14 @@ impl Plugin for WorkspacePlugin {
     fn on_shutdown(&mut self, docs: &mut [Box<dyn DocumentView>]) {
         let mut actions = Actions::default();
         self.sync(docs, true, &mut actions);
+    }
+
+    fn on_frame(&mut self, _ctx: &egui::Context, _cx: &mut Cx<'_>) {
+        let folder = self.folder().map(Path::to_path_buf);
+        let mut shared = self.shared.borrow_mut();
+        if shared.workspace_root != folder {
+            shared.workspace_root = folder;
+        }
     }
 
     fn save_state(&self) -> Option<serde_json::Value> {

@@ -45,6 +45,12 @@ pub struct EditShared {
     /// its folder. Recovery leaves these alone: the workspace file is their
     /// copy, and a second one would bring them back twice.
     pub workspace_held: std::collections::HashSet<String>,
+    /// The open workspace's folder, for features that start there (Find in
+    /// files).
+    pub workspace_root: Option<std::path::PathBuf>,
+    /// A folder to search, asked for from the workspace tree: Find in files
+    /// takes it when it next opens.
+    pub grep_folder: Option<std::path::PathBuf>,
 }
 
 impl EditShared {
@@ -66,6 +72,8 @@ impl EditShared {
             display: desk_shell::Display::default(),
             ctx: None,
             workspace_held: Default::default(),
+            workspace_root: None,
+            grep_folder: None,
         }))
     }
 

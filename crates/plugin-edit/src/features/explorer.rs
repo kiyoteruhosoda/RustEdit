@@ -14,7 +14,9 @@
 //! (folders), a new folder (inside a folder; beside a file; in the workspace
 //! folder below the rows), rename in place (Enter keeps, Escape gives up)
 //! and delete, after asking (to the Recycle Bin on Windows). A new folder
-//! starts as "New folder" with its name ready to type over. Tabs showing a renamed file follow it; tabs showing a
+//! starts as "New folder" with its name ready to type over. Find in folder…
+//! (folders, and below the rows for the workspace folder) opens Find in
+//! files there. Tabs showing a renamed file follow it; tabs showing a
 //! deleted one close, unless they have unsaved changes.
 //!
 //! A file or folder dragged onto a folder moves into it; dropped on a file,
@@ -76,6 +78,8 @@ pub enum Click {
     Renamed { from: PathBuf, to: PathBuf },
     /// Deleted from disk.
     Deleted(PathBuf),
+    /// Search the files of this folder (Find in files).
+    FindIn(PathBuf),
     /// Something could not be done: say so.
     Failed(String),
 }
@@ -438,6 +442,10 @@ impl FileTree {
                     click = Some(Click::OpenInNewWindow(row.entry.path.clone()));
                     ui.close_menu();
                 }
+                if row.entry.is_dir && ui.button("Find in folder…").clicked() {
+                    click = Some(Click::FindIn(row.entry.path.clone()));
+                    ui.close_menu();
+                }
                 if ui.button("New folder").clicked() {
                     // Inside a folder; beside a file.
                     let parent = if row.entry.is_dir {
@@ -529,6 +537,10 @@ impl FileTree {
         below.context_menu(|ui| {
             if ui.button("New folder").clicked() {
                 new_folder_in = Some(self.root.clone());
+                ui.close_menu();
+            }
+            if ui.button("Find in folder…").clicked() {
+                click = Some(Click::FindIn(self.root.clone()));
                 ui.close_menu();
             }
             if ui.button("Collapse folders").clicked() {
