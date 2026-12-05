@@ -149,6 +149,7 @@ impl RecordingTarget {
     /// The format is one command per line. Columns are space-separated, and the meaning
     /// of a line is determined by the instruction name at its start.
     #[must_use]
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     pub fn to_golden_text(&self) -> String {
         let mut out = String::new();
         for cmd in &self.commands {

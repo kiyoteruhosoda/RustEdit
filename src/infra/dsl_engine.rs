@@ -63,6 +63,7 @@ fn default_projection() -> Vec<String> {
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /// Execute a DSL query string.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub fn execute_dsl(
     src: &str,
     index: &LineIndex,
@@ -76,6 +77,7 @@ pub fn execute_dsl(
 }
 
 /// Execute a parsed pipeline (lower-level entry point used by tests).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub fn execute_pipeline(
     pipeline: &Pipeline,
     index: &LineIndex,
@@ -100,6 +102,7 @@ pub fn execute_pipeline(
 
 /// Compile and run a parsed pipeline. Called by the physical-plan executor,
 /// which owns progress / cancellation reporting.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(crate) fn execute_pipeline_compiled(
     pipeline: &Pipeline,
     index: &LineIndex,
@@ -270,6 +273,7 @@ impl Plan {
             })
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn run(
         &self,
         index: &LineIndex,
@@ -385,7 +389,7 @@ impl Plan {
     /// Expand `before` / `after` windows around the current rows, reusing the
     /// lines the scan already decoded (N-26) and only reading the ones it
     /// never saw.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn expand_context(
         &self,
         rows: Vec<EmitRow>,

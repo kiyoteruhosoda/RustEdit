@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 description = "Shows the active tab's file: size, path, times, owner and attributes"
 
+[lints]
+workspace = true
+
 [dependencies]
 desk-shell = { path = "../desk-shell" }
 desk-ui = { path = "../desk-ui" }

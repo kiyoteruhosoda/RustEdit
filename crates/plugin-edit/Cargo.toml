@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 description = "Text editing for the desk shell: a document kind built on edicore, and the features around it"
 
+[lints]
+workspace = true
+
 [dependencies]
 desk-shell = { path = "../desk-shell" }
 desk-ui = { path = "../desk-ui" }

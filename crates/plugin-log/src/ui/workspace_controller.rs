@@ -225,6 +225,7 @@ impl JumpHistory {
 pub struct WorkspaceController;
 
 impl WorkspaceController {
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn apply(state: &mut AppState, action: Action) {
         match action {
             Action::CreateTab { index } | Action::SwitchTab { index } => {

@@ -119,12 +119,10 @@ fn merge_windows(mut windows: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
     let mut merged: Vec<(u64, u64)> = Vec::with_capacity(windows.len());
     merged.push(windows[0]);
     for (start, end) in windows.into_iter().skip(1) {
-        let last = merged.last_mut().unwrap();
-        if start <= last.1 + 1 {
+        match merged.last_mut() {
             // Overlapping or adjacent — extend
-            last.1 = last.1.max(end);
-        } else {
-            merged.push((start, end));
+            Some(last) if start <= last.1 + 1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
         }
     }
     merged

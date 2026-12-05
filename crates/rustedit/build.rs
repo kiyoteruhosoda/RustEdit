@@ -9,6 +9,9 @@ fn main() {
         res.set_icon("../../assets/rustedit.ico");
         res.set("ProductName", "RustEdit");
         res.set("FileDescription", "RustEdit");
-        res.compile().expect("embedding the icon in rustedit.exe");
+        // A build script reports failure by panicking; cargo then shows the message and stops.
+        if let Err(e) = res.compile() {
+            panic!("embedding the icon in rustedit.exe: {e}");
+        }
     }
 }

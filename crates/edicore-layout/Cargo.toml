@@ -5,6 +5,9 @@ edition = "2021"
 rust-version = "1.80"
 description = "Character width, line wrapping and layout snapshots for the edicore text editor engine"
 
+[lints]
+workspace = true
+
 [dependencies]
 edicore-text = { path = "../edicore-text" }
 unicode-width = "0.2"

@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 description = "Log viewing for the desk shell: a read-only document kind that never loads the whole file"
 
+[lints]
+workspace = true
+
 [dependencies]
 RustLogView = { path = "../.." }
 desk-shell = { path = "../desk-shell" }

@@ -1,4 +1,5 @@
 pub trait ResizePolicy {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn resize_width(&self, current: f32, delta_x: f32, min: f32, max: f32, handle: f32) -> f32;
 }
 

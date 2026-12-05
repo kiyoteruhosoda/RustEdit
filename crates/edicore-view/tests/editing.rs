@@ -3,6 +3,19 @@
 //! Verifies the completion condition "as a minimal practical editor, 'open, edit, select,
 //! copy/paste, save' work" by applying command sequences.
 
+// Test code is outside the coding rules (the rules check requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 use edicore_view::{
     ByteOffset, ClientPos, Clipboard, Document, EditorView, FontMetrics, LayoutConfig, LogicalLine,
     LogicalPos, MemoryClipboard, Motion, ViewCommand, Viewport, WrapMode,

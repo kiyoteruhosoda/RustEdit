@@ -168,6 +168,7 @@ pub struct CommandDispatchResult {
 pub struct CommandBus;
 
 impl CommandBus {
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn dispatch(request: CommandRequest) -> Result<CommandDispatchResult, CommandBusError> {
         match request {
             CommandRequest::ExecuteDsl(command) => {
@@ -356,6 +357,7 @@ impl CommandBus {
         }
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn execute_dsl_stream(
         command: &ExecuteDslCommand,
         index: &LineIndex,

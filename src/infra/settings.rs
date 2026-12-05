@@ -61,6 +61,7 @@ impl WindowSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct ViewSettingsDto {
     pub show_newline_symbols: bool,
     pub show_whitespace: bool,
@@ -120,6 +121,7 @@ impl ViewSettingsDto {
 /// past search reproduces it exactly, not just its text.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct SearchHistoryEntry {
     pub pattern: String,
     /// `true` when the pattern was run as a regex rather than a literal.

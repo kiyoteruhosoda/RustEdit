@@ -112,6 +112,7 @@ impl IndexBuilder {
     /// size of the append rather than a full re-index. The caller is
     /// responsible for having established that the file only grew
     /// (see [`crate::domain::log_file::FileChange`]).
+    #[expect(clippy::too_many_lines, clippy::excessive_nesting, reason = "legacy")]
     pub fn scan_tail(
         path: &Path,
         encoding: FileEncoding,
@@ -216,6 +217,7 @@ impl IndexBuilder {
 }
 
 /// Build index for encodings where newlines are single bytes (UTF-8, Shift_JIS).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn build_byte_index(
     path: &Path,
     file_size: u64,
@@ -304,7 +306,7 @@ fn build_byte_index(
 
 /// Build index for UTF-16 files (LE or BE).
 /// Scans 2-byte code units for newline characters.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 fn build_utf16_index(
     path: &Path,
     file_size: u64,
@@ -426,7 +428,7 @@ fn build_utf16_index(
 
 /// Process a single UTF-16 code unit for newline detection.
 #[inline]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn process_utf16_codeunit(
     cu: u16,
     offsets: &mut Vec<u64>,

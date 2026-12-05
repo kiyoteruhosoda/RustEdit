@@ -10,6 +10,22 @@
 //! Strings under IME composition are never put into the Document (spec §4.4 / §8.2).
 //! That is the caller's (Shell layer's) job; this crate receives only committed strings.
 
+// Test code is outside the coding rules (the rules check requires this exact list).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::too_many_lines,
+        clippy::excessive_nesting,
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        clippy::struct_excessive_bools,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 mod document;
 mod line_break;
 mod undo;

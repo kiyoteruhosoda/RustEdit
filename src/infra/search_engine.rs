@@ -75,6 +75,7 @@ pub struct SearchEngine;
 /// The Application layer uses this trait as its boundary; the UI never depends directly on a
 /// concrete implementation.
 pub trait SearchStrategy: Send + Sync {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn search(
         &self,
         index: &LineIndex,
@@ -114,6 +115,7 @@ impl SearchEngine {
 
     /// `search` with an explicit match cap (separated so the truncation
     /// semantics are testable without generating a million-line file).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn search_with_limit(
         index: &LineIndex,
         reader: &FileReader,

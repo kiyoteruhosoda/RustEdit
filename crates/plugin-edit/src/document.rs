@@ -79,6 +79,7 @@ pub fn grid_font_size(size: f32, advance_at: impl Fn(f32) -> f32) -> (f32, f32) 
     (cell, cell / ratio)
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct TextDocument {
     view: EditorView,
     shared: Shared,
@@ -1045,6 +1046,7 @@ pub fn hbar_thumb(track: f32, widest: u32, across: u32, scroll: u32) -> (f32, f3
 
 /// The first column to show while the thumb, grabbed when `start` was first,
 /// has been dragged `dx` points.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub fn hbar_column_for(
     dx: f32,
     track: f32,

@@ -98,10 +98,10 @@ impl<'a> D2dTarget<'a> {
             b: f32::from(c.b) / 255.0,
             a: f32::from(c.a) / 255.0,
         };
+        let rt: &ID2D1RenderTarget = &self.device.context;
         // SAFETY: ID2D1DeviceContext inherits from ID2D1RenderTarget, and brush
         // creation is a method of that base interface. We cast to the base and
         // call it (windows-rs does not expose inherited methods automatically).
-        let rt: &ID2D1RenderTarget = &self.device.context;
         let brush: std::result::Result<ID2D1SolidColorBrush, windows::core::Error> =
             unsafe { rt.CreateSolidColorBrush(&color, None) };
         match brush {
@@ -185,6 +185,7 @@ impl<'a> D2dTarget<'a> {
     /// The advance is the value the renderer computed from the column, used as is. No
     /// font-specific advance, kerning or ligature is applied. `baseline_y` is
     /// the absolute y coordinate of the baseline.
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     fn draw_glyphs(&mut self, x0: i32, baseline_y: i32, run: &GlyphRun<'_>, color: Rgba) {
         let Some(brush) = self.brush(color) else {
             return;
@@ -261,6 +262,7 @@ impl<'a> D2dTarget<'a> {
         );
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn flush_run(
         &mut self,
         glyphs: &mut Vec<u16>,

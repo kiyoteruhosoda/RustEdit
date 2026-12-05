@@ -74,6 +74,7 @@ impl DecorationSource for SearchHitSource {
         layer::SELECTION
     }
 
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     fn collect(&self, snap: &LayoutSnapshot, rows: Range<LayoutRow>, out: &mut Vec<Decoration>) {
         self.hits.with(|hits| {
             if hits.is_empty() {

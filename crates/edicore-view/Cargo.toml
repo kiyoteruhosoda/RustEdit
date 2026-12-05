@@ -5,6 +5,9 @@ edition = "2021"
 rust-version = "1.80"
 description = "Caret, selection, editing commands, clipboard and IME state for the edicore text editor engine"
 
+[lints]
+workspace = true
+
 # Note: this crate must not depend on the `windows` crate (spec §2.2).
 # Platform-specific input is translated into ViewCommand by edicore-win32.
 [dependencies]

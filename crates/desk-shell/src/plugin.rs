@@ -149,6 +149,7 @@ pub enum Event {
 
 /// What to draw of the characters that are normally invisible.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct Display {
     /// Spaces and tabs.
     pub whitespace: bool,

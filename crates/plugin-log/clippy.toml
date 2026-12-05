@@ -1,0 +1,6 @@
+# clippy reads the nearest clippy.toml and does not merge it with the one at the root, so all
+# three thresholds are repeated here. Only the nesting differs: egui code nests closures
+# (ui.horizontal(|ui| ...)), which costs two levels the logic does not have.
+too-many-lines-threshold = 80
+excessive-nesting-threshold = 7
+too-many-arguments-threshold = 5

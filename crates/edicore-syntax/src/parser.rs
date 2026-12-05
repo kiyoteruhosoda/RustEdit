@@ -42,6 +42,7 @@ impl LogTokenizer {
     }
 
     /// Tokenizes one line.
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     fn tokenize_line(line_no: u32, text: &str, out: &mut Vec<Token>) {
         let bytes = text.as_bytes();
         let mut i = 0usize;
@@ -246,6 +247,7 @@ mod tree_sitter_impl {
     }
 
     impl SyntaxParser for TreeSitterParser {
+        #[expect(clippy::excessive_nesting, reason = "legacy")]
         fn parse(&mut self, text: &str) -> Vec<Token> {
             let Some(tree) = self.parser.parse(text, self.tree.as_ref()) else {
                 return Vec::new();
@@ -288,6 +290,7 @@ mod tree_sitter_impl {
     }
 
     /// Splits a capture spanning several lines into per-line `Token`s.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn push_multiline(
         out: &mut Vec<Token>,
         text: &str,

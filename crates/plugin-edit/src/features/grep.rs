@@ -87,6 +87,7 @@ enum ListRow {
     Line(usize, usize),
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct GrepPlugin {
     shared: Shared,
     query: String,
@@ -325,7 +326,9 @@ impl GrepPlugin {
         if cx.document_path() != Some(pending.path.as_path()) {
             return;
         }
-        let pending = self.pending.take().expect("checked above");
+        let Some(pending) = self.pending.take() else {
+            return;
+        };
         // Another kind of tab (a log, say) opens without a selection.
         if let Some(doc) = cx.document::<TextDocument>() {
             let pos = |byte: usize| LogicalPos {
@@ -420,6 +423,7 @@ impl GrepPlugin {
         }
     }
 
+    #[expect(clippy::too_many_lines, clippy::excessive_nesting, reason = "legacy")]
     fn show_form(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         let p = desk_ui::Palette::for_ui(ui);
         let mut search = false;
@@ -651,6 +655,7 @@ impl GrepPlugin {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_results(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         if self.results.is_empty() {
             if self.finished.is_some() && self.error.is_none() {
@@ -873,6 +878,7 @@ impl GrepPlugin {
         );
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn paint_line_row(
         &self,
         ui: &egui::Ui,

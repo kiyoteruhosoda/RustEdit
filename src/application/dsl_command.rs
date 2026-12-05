@@ -66,6 +66,7 @@ pub struct ExecuteDslResult {
 }
 
 pub trait DslQueryService: Send + Sync {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn execute(
         &self,
         command: &ExecuteDslCommand,

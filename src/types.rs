@@ -168,6 +168,7 @@ pub struct LineIndex {
 }
 
 impl LineIndex {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn from_offsets(
         file_path: PathBuf,
         file_size: u64,

@@ -5,6 +5,9 @@ edition = "2024"
 description = "A text editor that also opens logs too large to edit: the desk shell with the edit and log plugins"
 license = "MIT"
 
+[lints]
+workspace = true
+
 [[bin]]
 name = "rustedit"
 path = "src/main.rs"

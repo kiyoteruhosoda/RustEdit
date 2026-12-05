@@ -5,6 +5,9 @@ edition = "2021"
 rust-version = "1.80"
 description = "Direct2D 1.1 / DirectWrite RenderTarget backend for the edicore text editor engine"
 
+[lints]
+workspace = true
+
 [dependencies]
 edicore-render = { path = "../edicore-render" }
 

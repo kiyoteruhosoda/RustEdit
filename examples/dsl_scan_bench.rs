@@ -8,6 +8,19 @@
 //! Not wired into CI — it is a stopwatch, not an assertion. The invariant it
 //! illustrates is covered deterministically by `each_line_is_decoded_once`
 //! in `infra::dsl_engine`.
+
+// Test code is outside the coding rules (the rules check requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
 use rust_log_view::infra::{
     decoder::RawDecoder, dsl_engine::execute_dsl, index_builder::IndexBuilder, reader::FileReader,
     search_engine::cancel_pair,

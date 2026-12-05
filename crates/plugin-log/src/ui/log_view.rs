@@ -69,6 +69,7 @@ pub struct LogView {
 }
 
 #[derive(Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 struct LogLineVm {
     line_no: u64,
     content: Arc<str>,
@@ -514,6 +515,7 @@ impl GutterView {
 /// contents. The height is exact outside wrapped mode, because `show_rows`
 /// works out which rows are on screen from the height it was told; a row
 /// shorter than that leaves the bottom of the viewport unpainted.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn show_row(
     ui: &mut egui::Ui,
     row_height: f32,
@@ -706,6 +708,7 @@ impl LogView {
 
     /// The whole file at a glance: where the hits cluster, where the
     /// bookmarks are, and which part is on screen. Click or drag to go there.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_rail(&mut self, ui: &mut egui::Ui, rect: Rect, state: &mut AppState) {
         let p = Palette::for_ui(ui);
         let bins_wanted = rect.height().max(0.0) as usize;
@@ -822,6 +825,7 @@ impl LogView {
     /// Single-ScrollArea NoWrap render. Line numbers scroll together with
     /// content (no split-pane). The selected row gets an amber border so
     /// it stands out.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn render_nowrap(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let Some(total) = state
             .active()
@@ -947,6 +951,7 @@ impl LogView {
         );
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn render_wrapped(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let Some(total) = state
             .active()
@@ -1133,6 +1138,7 @@ impl LogView {
         );
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_search_results(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         // DSL results take precedence when present.
         let has_dsl = state
@@ -1347,6 +1353,7 @@ impl LogView {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_dsl_results(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         use rust_log_view::types::QueryValue;
 
@@ -1441,7 +1448,7 @@ impl LogView {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn apply_row_actions(
         &mut self,
         state: &mut AppState,
@@ -1509,7 +1516,7 @@ fn build_line_presenter(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn render_selectable_line(
     ui: &mut egui::Ui,
     spans: &[RenderSpan],
@@ -1539,6 +1546,7 @@ fn render_selectable_line(
 }
 
 /// Right-click context menu offering "Open Detail" and "Copy" for the line.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 pub(crate) fn attach_context_menu(
     response: &egui::Response,
     line_no: u64,

@@ -211,6 +211,7 @@ impl ExportWriter {
     }
 
     /// `write_streaming` against any `Write` (in-memory testing).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn write_streaming_to<W: Write>(
         w: &mut W,
         index: &LineIndex,
@@ -279,6 +280,7 @@ impl ExportWriter {
     }
 
     /// `write_query_rows` against any `Write` (in-memory testing).
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     pub fn write_query_rows_to<W: Write>(
         w: &mut W,
         columns: &[String],

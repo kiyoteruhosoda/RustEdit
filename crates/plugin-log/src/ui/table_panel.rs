@@ -26,6 +26,7 @@ const LINE_NO_WIDTH: f32 = 80.0;
 const CELL_HORIZONTAL_PADDING: f32 = 4.0;
 
 trait CellRenderer {
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn draw(
         &self,
         ui: &egui::Ui,
@@ -68,6 +69,12 @@ impl CellRenderer for LeftAlignedCellRenderer {
 }
 
 /// Excel-like decoded view of the active file.
+#[expect(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::unwrap_used,
+    reason = "legacy"
+)]
 pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     let p = Palette::for_ui(ui);
     let selection_policy: Box<dyn SelectionPolicy> = Box::new(RectSelectionPolicy);

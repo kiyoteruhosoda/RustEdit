@@ -9,6 +9,7 @@ impl DebugWindow {
         Self
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn show_contents(&self, ui: &mut egui::Ui, state: &AppState) {
         ui.collapsing("File State", |ui| {
             if let Some(file) = state.active() {

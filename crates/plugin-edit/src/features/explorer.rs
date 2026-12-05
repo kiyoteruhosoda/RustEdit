@@ -316,6 +316,7 @@ impl FileTree {
 
     /// Draw the tree. `active` is the file of the tab in front, marked in
     /// the tree.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn show(&mut self, ui: &mut egui::Ui, active: Option<&Path>) -> Option<Click> {
         let p = Palette::for_ui(ui);
         let font = egui::TextStyle::Body.resolve(ui.style());
@@ -592,6 +593,7 @@ impl FileTree {
     /// While `entry` is dragged: its name follows the pointer, a closed
     /// folder held over opens after a moment, and the tree scrolls near its
     /// edges. `target` is the folder a drop would land in.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn show_drag(
         &mut self,
         ui: &mut egui::Ui,

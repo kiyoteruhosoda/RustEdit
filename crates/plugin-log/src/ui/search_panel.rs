@@ -41,6 +41,7 @@ impl SearchMode {
 const DEFAULT_DSL: &str =
     "where raw.contains(\"ERROR\")\n| context before 5 after 5\n| select lineNo, raw\n| limit 1000";
 
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct LogSelectionPolicyView {
     pub mode: SearchMode,
     pub query_text: String,
@@ -139,6 +140,7 @@ impl LogSelectionPolicyView {
 
     /// Top to bottom in the order of the task: say what to find, run it, read
     /// how it went and step through the hits. Everything else stays folded.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let p = Palette::for_ui(ui);
         ui.add_space(4.0);
@@ -901,6 +903,7 @@ fn mode_allows_incremental_filtering(mode: SearchMode) -> bool {
 /// These are independent of the search: they stay on screen across searches
 /// and tabs, which is the point — marking every `ERROR` red while you search
 /// for something else is exactly the workflow a log viewer needs.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 fn show_highlight_patterns(ui: &mut egui::Ui, state: &mut AppState, current: HighlightPatternDto) {
     egui::CollapsingHeader::new(format!("Highlights {}", state.highlight_patterns.len()))
         .id_salt("highlight_patterns_section")
@@ -1078,6 +1081,7 @@ fn show_bookmarks(ui: &mut egui::Ui, state: &mut AppState) {
         });
 }
 
+#[expect(clippy::too_many_lines, reason = "legacy")]
 fn render_filter_pipeline(ui: &mut egui::Ui, state: &mut AppState, rebuild_context: &mut bool) {
     let Some(file) = state.active_mut() else {
         return;

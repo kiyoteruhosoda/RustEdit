@@ -13,6 +13,7 @@ pub struct StatusBar;
 /// here: the tab already says it. The encoding combobox is the single
 /// editable control; everything else is read-only display.
 impl StatusBar {
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         let mut requested_encoding: Option<FileEncoding> = None;
         let render_config = state.render_config.clone();

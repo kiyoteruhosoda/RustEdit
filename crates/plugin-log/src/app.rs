@@ -349,6 +349,7 @@ impl OpenFileUiProjection {
 }
 
 /// Per-tab state for an opened file. Search/DSL all live here.
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct OpenFile {
     /// Stable identity for this tab, unique for the lifetime of the app.
     /// Unlike the tab *index*, it never shifts when other tabs close, so
@@ -984,7 +985,9 @@ impl AppState {
         self.debug_log
             .info(format!("Search started: {description}"));
 
-        let file = self.active_mut().expect("active checked above");
+        let Some(file) = self.active_mut() else {
+            return;
+        };
         if file.search_running {
             return;
         }
@@ -1059,6 +1062,7 @@ impl AppState {
 
     /// Spawn the DSL execution thread and pump rows through the per-tab
     /// query channel.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn start_dsl_job(&mut self, effect: StartDslEffect) {
         use crossbeam_channel::bounded;
         use rust_log_view::application::{DslExecutionOptions, ExecuteDslCommand};
@@ -1072,7 +1076,9 @@ impl AppState {
             .info(format!("DSL query started:\n{}", dsl.trim()));
 
         let tab_id = self.workspace.tabs.active_tab.unwrap_or_default();
-        let file = self.active_mut().expect("active checked above");
+        let Some(file) = self.active_mut() else {
+            return;
+        };
         if file.query_running {
             return;
         }
@@ -1741,6 +1747,7 @@ impl AppState {
         });
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn poll_reload(&mut self) {
         let cache_path = Self::cache_db_path();
         let mut errors: Vec<String> = Vec::new();
@@ -1895,6 +1902,7 @@ impl AppState {
         self.open_files.iter().any(|f| f.follow_tail)
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn poll_index(&mut self) {
         let mut to_remove: Vec<usize> = Vec::new();
         let mut to_add: Vec<(LogFile, PendingOpenMode)> = Vec::new();

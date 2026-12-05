@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 description = "Application shell: tabs, menus, command palette and the plugin host. Knows nothing about what a document is"
 
+[lints]
+workspace = true
+
 [dependencies]
 desk-ui = { path = "../desk-ui" }
 eframe = "0.31"

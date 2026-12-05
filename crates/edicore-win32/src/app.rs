@@ -347,6 +347,7 @@ impl EditorWindowHandler {
 }
 
 impl WindowHandler for EditorWindowHandler {
+    #[expect(clippy::too_many_lines, clippy::excessive_nesting, reason = "legacy")]
     fn handle(&mut self, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         match msg {
             WM_PAINT => {

@@ -83,6 +83,7 @@ impl DecorationSource for SelectionSource {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn collect_normal(
     snap: &LayoutSnapshot,
     rows: Range<LayoutRow>,

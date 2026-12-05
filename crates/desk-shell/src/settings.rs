@@ -70,6 +70,7 @@ impl FontSetting {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct Settings {
     pub theme: ThemeChoice,
     pub font: FontSetting,

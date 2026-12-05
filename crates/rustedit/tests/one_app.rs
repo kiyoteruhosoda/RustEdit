@@ -2,6 +2,19 @@
 //! key events. What only shows when both document kinds live in one app is
 //! here, chiefly that a key goes to whichever plugin the active tab belongs to.
 
+// Test code is outside the coding rules (the rules check requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 

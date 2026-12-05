@@ -657,6 +657,7 @@ impl EditorView {
 
     // ---- Caret movement ----------------------------------------------------
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn move_caret(&mut self, motion: Motion, select: bool) -> CommandOutcome {
         let mut caret = self.caret();
         let had_selection = caret.has_selection();

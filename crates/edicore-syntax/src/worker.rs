@@ -59,6 +59,7 @@ impl HighlightWorker {
     ///
     /// `sink` is the render side's `HighlightMapSource`. Each finished parse only swaps
     /// the `Arc` (spec §2.3).
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     pub fn spawn(
         mut parser: Box<dyn SyntaxParser>,
         sink: Arc<HighlightMapSource>,

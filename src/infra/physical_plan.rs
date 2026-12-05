@@ -51,7 +51,7 @@ impl_node_name!(ExportNode, "export");
 pub struct DslPlanExecutor;
 
 impl DslPlanExecutor {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn execute_pipeline(
         &self,
         pipeline: &crate::domain::query::Pipeline,

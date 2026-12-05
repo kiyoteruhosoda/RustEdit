@@ -322,6 +322,7 @@ impl SchemaPanel {
 }
 
 /// R-3: the GUI schema editor dialog.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub fn show_schema_editor(ctx: &egui::Context, state: &mut AppState) {
     if !state.schema_editor.open {
         return;

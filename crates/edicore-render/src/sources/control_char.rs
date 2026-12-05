@@ -30,6 +30,7 @@ use crate::style::{ControlSymbol, SpanShape, TextStyle};
 
 /// Display options (spec §9.8).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct ControlCharOptions {
     pub show_tab: bool,
     pub show_full_space: bool,

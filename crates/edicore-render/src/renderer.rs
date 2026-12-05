@@ -209,6 +209,7 @@ impl Renderer {
     /// A caret blink becomes an `InvalidationSet` of one rectangle, so only the rows and
     /// areas that intersect that rectangle are drawn.
     /// If the invalid region is empty, not a single command is issued.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn render_invalidated(
         &mut self,
         snap: &LayoutSnapshot,
@@ -224,6 +225,7 @@ impl Renderer {
         self.render_dirty(snap, vp, params, &dirty, target);
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn render_dirty(
         &mut self,
         snap: &LayoutSnapshot,
@@ -350,7 +352,7 @@ impl Renderer {
     ///
     /// Shows logical line numbers, blank on the 2nd and later wrapped rows. Draws change
     /// marks, bookmarks and fold toggles in the mark band at the left edge.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn paint_gutter(
         &self,
         snap: &LayoutSnapshot,
@@ -427,6 +429,7 @@ impl Renderer {
     }
 
     /// Fold toggle (E-10). Drawn with rectangles and line segments only.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn paint_fold_toggle(
         &self,
         vp: &Viewport,
@@ -506,6 +509,7 @@ impl Renderer {
     }
 
     /// TextArea: composited in the fixed layer order 0..=5 (spec §6.2).
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn paint_text_area(
         &self,
         snap: &LayoutSnapshot,
@@ -582,7 +586,7 @@ impl Renderer {
     ///
     /// Switches the foreground style by layer-3 `Span` decorations (syntax highlighting
     /// etc.) and splits runs at tabs. Advances are only integer column × `char_width` (P3).
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
     fn paint_text_row(
         &self,
         snap: &LayoutSnapshot,
@@ -691,6 +695,7 @@ impl Renderer {
     /// 1 MiB, so the screen no longer shows that "there is more". A symbol is drawn at the
     /// end of the row to make the truncation point visible. `Document` holds the full
     /// text, so search, the DSL and export are not affected by this marker.
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn paint_truncation_marker(
         &self,
         vp: &Viewport,
@@ -719,7 +724,7 @@ impl Renderer {
         target.draw_run(origin, &run, &style);
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn emit_run(
         &self,
         vp: &Viewport,
@@ -761,6 +766,7 @@ impl Renderer {
         }
     }
 
+    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn draw_decoration_line(
         &self,
         vp: &Viewport,
@@ -956,6 +962,7 @@ impl Renderer {
 ///
 /// Glyphs are not used in order to remove the font dependency. `rect` is the column
 /// range × line height that the symbol occupies.
+#[expect(clippy::too_many_lines, reason = "legacy")]
 fn paint_control_symbol(
     rect: PixelRect,
     symbol: ControlSymbol,
@@ -1059,6 +1066,7 @@ fn paint_control_symbol(
 }
 
 /// Draws an ASCII digit string without allocation (E-17).
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn emit_ascii(
     scratch: &mut Scratch,
     value: u32,

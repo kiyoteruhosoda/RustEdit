@@ -454,6 +454,7 @@ fn resolve_segment_layer(
     layer
 }
 
+#[expect(clippy::too_many_lines, clippy::too_many_arguments, reason = "legacy")]
 fn append_spans_with_bg(
     job: &mut LayoutJob,
     spans: &[RenderSpan],

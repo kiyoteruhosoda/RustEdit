@@ -5,6 +5,9 @@ edition = "2021"
 rust-version = "1.80"
 description = "Raw WndProc window, input translation, IME, DPI and UI Automation for the edicore text editor engine"
 
+[lints]
+workspace = true
+
 [dev-dependencies]
 # Used to build layouts directly in the smoke tests
 edicore-layout = { path = "../edicore-layout" }

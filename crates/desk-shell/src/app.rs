@@ -179,6 +179,7 @@ enum TabMove {
 
 /// One window: its tabs and everything drawn around them. Plugins and
 /// settings are the app's, shared by every window.
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 struct ShellWindow {
     /// [`egui::ViewportId::ROOT`] for the window the app started with, which
     /// is the one that cannot close without ending the app.
@@ -348,6 +349,7 @@ impl ShellApp {
 
     /// Everything `new` does, without needing a window: tests run the whole
     /// app on a headless context this way.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     pub fn with_context(ctx: &egui::Context, config: ShellConfig) -> Self {
         let settings_path = config
             .settings_path
@@ -2089,6 +2091,7 @@ impl ShellApp {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_tabs(&mut self, ui: &mut egui::Ui) {
         let p = Palette::for_ui(ui);
         let mut switch = None;
@@ -2562,6 +2565,7 @@ impl ShellApp {
             });
     }
 
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     fn show_side_panel(&mut self, ctx: &egui::Context) {
         let Some(id) = self.win.panel else { return };
         // Off, or not for the active document (the last tab may just have closed).
@@ -2614,6 +2618,7 @@ impl ShellApp {
             });
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_settings(&mut self, ctx: &egui::Context) {
         if !self.win.settings_open {
             return;
@@ -2762,6 +2767,7 @@ impl ShellApp {
         self.rebuild_commands();
     }
 
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_palette(&mut self, ctx: &egui::Context) {
         if !self.win.palette_open {
             return;
@@ -2944,6 +2950,7 @@ impl ShellApp {
     }
 
     /// What shows with no tab open: what can be done, and nothing else.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn show_first_screen(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
         let p = Palette::for_ui(ui);
         let body = ui.style().text_styles[&egui::TextStyle::Body].size;
@@ -3201,6 +3208,7 @@ impl ShellApp {
 
     /// One frame of the current window. `draw` false keeps its documents
     /// loading and its queued work going without drawing anything.
+    #[expect(clippy::too_many_lines, reason = "legacy")]
     fn window_frame(&mut self, ctx: &egui::Context, draw: bool) {
         // What its documents draw and its commands do follow its options.
         self.actions.set_window(self.win.flags.clone());
@@ -3429,6 +3437,7 @@ fn paint_gap_marker(painter: &egui::Painter, x: f32, y: egui::Rangef, color: egu
 }
 
 /// A two-line note next to the pointer, inside a window.
+#[expect(clippy::too_many_arguments, reason = "legacy")]
 fn pointer_note(
     ctx: &egui::Context,
     window: egui::ViewportId,

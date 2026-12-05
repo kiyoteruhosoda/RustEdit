@@ -153,6 +153,7 @@ fn syntax_error(cursor: &Cursor, i: usize, message: impl Into<String>) -> LogVie
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "legacy")]
 pub fn tokenize(src: &str) -> Result<Vec<Spanned>, LogViewError> {
     let cursor = Cursor::new(src);
     let chars = &cursor.chars;

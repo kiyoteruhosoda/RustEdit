@@ -5,6 +5,9 @@ edition = "2021"
 rust-version = "1.80"
 description = "Asynchronous syntax highlighting worker for the edicore text editor engine"
 
+[lints]
+workspace = true
+
 [features]
 default = []
 # Incremental syntax parsing with tree-sitter. The grammar (Language) and

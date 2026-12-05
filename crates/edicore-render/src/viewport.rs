@@ -243,6 +243,7 @@ impl Viewport {
     /// Full-width characters (2 columns) and tabs also behave as "past the glyph's
     /// center moves to the next". Positions outside the row are clamped.
     #[must_use]
+    #[expect(clippy::excessive_nesting, reason = "legacy")]
     pub fn hit_test(&self, p: ClientPos, snap: &LayoutSnapshot) -> LayoutPos {
         let area = self.text_area_rect();
         let lh = self.metrics.line_height.max(1);

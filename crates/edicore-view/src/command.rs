@@ -109,6 +109,7 @@ pub enum ViewCommand {
 
 /// Result of applying a command (information the caller uses to decide redraw and scrolling).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[expect(clippy::struct_excessive_bools, reason = "legacy")]
 pub struct CommandOutcome {
     /// The document changed
     pub edited: bool,

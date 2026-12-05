@@ -1,6 +1,19 @@
 //! A log through the real path: the plugin's provider opens it, frames run as
 //! in the app, background indexing and search finish, and the results show up.
 
+// Test code is outside the coding rules (the rules check requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 use std::time::{Duration, Instant};
 
 use desk_shell::{Actions, DocumentProvider, DocumentView, Plugin};

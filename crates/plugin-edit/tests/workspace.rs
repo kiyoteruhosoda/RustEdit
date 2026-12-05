@@ -1,6 +1,19 @@
 //! Workspaces: untitled tabs kept as files in the workspace folder, and the
 //! tab list kept in its `.rews` file.
 
+// Test code is outside the coding rules (the rules check requires this exact list).
+#![allow(
+    clippy::too_many_lines,
+    clippy::excessive_nesting,
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    clippy::print_stderr
+)]
+
 use std::path::{Path, PathBuf};
 
 use desk_shell::{Action, Actions, Cx, DocumentView, Plugin};
