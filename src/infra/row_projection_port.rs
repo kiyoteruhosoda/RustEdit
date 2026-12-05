@@ -1,11 +1,10 @@
 use crate::{
     domain::{
-        log_file::LogFile,
         row_handle::RowHandle,
         row_projection::{ProjectionToken, ProjectionTokenKind, RowProjection, RowProjectionPort},
     },
     error::LogViewError,
-    infra::decoder::RowDecoder,
+    infra::{decoder::RowDecoder, log_file::LogFile},
     render::{
         byte_renderer::render_line,
         render_span::{RenderConfig, RenderSpan},

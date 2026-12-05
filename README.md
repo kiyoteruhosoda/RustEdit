@@ -299,9 +299,10 @@ DDD / SOLID に基づくレイヤー分離。
 ```
 src/
 ├── domain/
-│   ├── log_file.rs      # LogFile 集約 (open / read_line / search / extract / execute_query)
+│   ├── cancel.rs        # CancelToken / CancelHandle
 │   └── schema.rs        # LogSchema, FieldType, SchemaRepository trait
 ├── infra/
+│   ├── log_file.rs           # LogFile (open / read_line / search / extract / execute_query)
 │   ├── encoding.rs           # BOM 検出 / chardetng / decode_bytes
 │   ├── reader.rs             # FileReader (pread / seek_read による位置指定読み出し)
 │   ├── index_builder.rs      # 64KB チャンクストリームスキャン

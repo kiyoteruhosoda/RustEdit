@@ -16,13 +16,11 @@ use std::io::Write;
 use tempfile::{NamedTempFile, TempDir};
 
 use rust_log_view::{
-    domain::{
-        log_file::LogFile,
-        schema::{FieldType, LogSchema, SchemaField},
-    },
+    domain::schema::{FieldType, LogSchema, SchemaField},
     infra::{
         cache::sqlite_cache::SqliteCache,
         decoder::{DelimitedDecoder, JsonlDecoder, RawDecoder},
+        log_file::LogFile,
         search_engine::cancel_pair,
     },
     types::{FileEncoding, QueryValue},

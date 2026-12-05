@@ -19,8 +19,8 @@ pub use command_bus::{
 pub use dsl_completion::{CompletionKind, DslCompletion, propose_dsl_completions};
 
 pub use dsl_command::{
-    DslExecutionAuditLog, DslExecutionOptions, DslQueryApplicationService, DslQueryService,
-    ExecuteDslCommand, ExecuteDslResult, QueryErrorKind, ResultViewModel,
+    DslExecutionAuditLog, DslExecutionOptions, DslPipelineRunner, DslQueryApplicationService,
+    DslQueryService, ExecuteDslCommand, ExecuteDslResult, QueryErrorKind, ResultViewModel,
     query_diagnostics_to_ui_error,
 };
 pub use jump_command::{JumpCommand, JumpTarget, JumpValidationError, validate_jump_command};

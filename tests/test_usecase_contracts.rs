@@ -19,13 +19,13 @@ use rust_log_view::{
     application::{CommandBus, CommandRequest, SearchQueryCommand},
     domain::{
         filter_pipeline::{AppliedFilter, FilterStage},
-        log_file::LogFile,
         schema::{FieldType, LogSchema, SchemaField},
     },
     infra::{
         cache::sqlite_cache::SqliteCache,
         decoder::{DelimitedDecoder, RowDecoder},
         encoding::{DefaultEncodingPort, EncodingPort, decode_bytes},
+        log_file::LogFile,
         search_engine::{SearchEngine, SearchStrategy, cancel_pair},
     },
     types::{FileEncoding, SearchPattern, SearchQuery},

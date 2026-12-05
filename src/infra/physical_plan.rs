@@ -1,4 +1,5 @@
 use crate::{
+    application::DslPipelineRunner,
     error::LogViewError,
     infra::{decoder::RowDecoder, reader::FileReader, search_engine::CancelToken},
     types::{LineIndex, QueryResult, QueryRow},
@@ -46,6 +47,46 @@ impl_node_name!(LimitNode, "limit");
 impl_node_name!(HighlightNode, "highlight");
 impl_node_name!(SortNode, "sort");
 impl_node_name!(ExportNode, "export");
+
+/// Runs pipelines against one open file: its index, its reader and the decoder chosen for it.
+pub struct FileDslRunner<'a> {
+    index: &'a LineIndex,
+    reader: &'a FileReader,
+    decoder: &'a dyn RowDecoder,
+}
+
+impl<'a> FileDslRunner<'a> {
+    pub fn new(index: &'a LineIndex, reader: &'a FileReader, decoder: &'a dyn RowDecoder) -> Self {
+        Self {
+            index,
+            reader,
+            decoder,
+        }
+    }
+}
+
+impl DslPipelineRunner for FileDslRunner<'_> {
+    fn run(
+        &self,
+        pipeline: &crate::domain::query::Pipeline,
+        tab_id: usize,
+        cancel: &CancelToken,
+        on_row: &mut dyn FnMut(&QueryRow),
+    ) -> Result<QueryResult, LogViewError> {
+        DslPlanExecutor.execute_pipeline(
+            pipeline,
+            self.index,
+            self.reader,
+            self.decoder,
+            cancel,
+            &ExecutionContext {
+                tab_id: Some(tab_id),
+            },
+            |_event| {},
+            on_row,
+        )
+    }
+}
 
 #[derive(Default)]
 pub struct DslPlanExecutor;

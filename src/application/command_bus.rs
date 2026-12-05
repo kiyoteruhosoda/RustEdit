@@ -1,14 +1,15 @@
+use crate::domain::cancel::CancelToken;
 use crate::domain::filter_pipeline::AppliedFilter;
 use crate::domain::schema::LogSchema;
 use crate::error::LogViewError;
-use crate::infra::{decoder::RowDecoder, reader::FileReader, search_engine::CancelToken};
-use crate::types::{FileEncoding, LineIndex, QueryRow, SearchPattern, SearchQuery};
+use crate::types::{FileEncoding, QueryRow, SearchPattern, SearchQuery};
 
 use super::dsl_completion::{DslCompletion, propose_dsl_completions};
 
 use super::{
-    DslQueryApplicationService, DslQueryService, ExecuteDslCommand, ExecuteDslResult, JumpCommand,
-    QueryErrorKind, ReopenWithEncodingCommand, ResultViewModel, validate_jump_command,
+    DslPipelineRunner, DslQueryApplicationService, DslQueryService, ExecuteDslCommand,
+    ExecuteDslResult, JumpCommand, QueryErrorKind, ReopenWithEncodingCommand, ResultViewModel,
+    validate_jump_command,
 };
 
 pub const DSL_EXECUTE_COMMAND_ID: &str = "dsl.execute";
@@ -357,18 +358,15 @@ impl CommandBus {
         }
     }
 
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     pub fn execute_dsl_stream(
         command: &ExecuteDslCommand,
-        index: &LineIndex,
-        reader: &FileReader,
-        decoder: &dyn RowDecoder,
+        runner: &dyn DslPipelineRunner,
         cancel: &CancelToken,
         on_row: &mut dyn FnMut(&QueryRow),
     ) -> Result<ExecuteDslResult, CommandBusError> {
         let service = DslQueryApplicationService;
         service
-            .execute(command, index, reader, decoder, cancel, on_row)
+            .execute(command, runner, cancel, on_row)
             .map_err(|e| Self::map_log_error(&e))
     }
 

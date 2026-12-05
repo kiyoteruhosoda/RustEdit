@@ -17,9 +17,9 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use rust_log_view::{
-    domain::log_file::LogFile,
     infra::{
-        cache::sqlite_cache::SqliteCache, export_writer::ExportWriter, search_engine::cancel_pair,
+        cache::sqlite_cache::SqliteCache, export_writer::ExportWriter, log_file::LogFile,
+        search_engine::cancel_pair,
     },
     render::{
         byte_renderer::render_line,

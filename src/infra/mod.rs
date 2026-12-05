@@ -5,6 +5,7 @@ pub mod dsl_engine;
 pub mod encoding;
 pub mod export_writer;
 pub mod index_builder;
+pub mod log_file;
 pub mod physical_plan;
 pub mod project_file;
 pub mod reader;

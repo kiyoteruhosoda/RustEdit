@@ -1,13 +1,8 @@
-use crate::domain::query::{QueryDiagnostic, QueryUiError};
+use crate::domain::cancel::CancelToken;
+use crate::domain::query::{Pipeline, QueryDiagnostic, QueryUiError};
 use crate::{
     error::LogViewError,
-    infra::{
-        decoder::RowDecoder,
-        physical_plan::{DslPlanExecutor, ExecutionContext},
-        reader::FileReader,
-        search_engine::CancelToken,
-    },
-    types::{LineIndex, QueryResult, QueryRow},
+    types::{QueryResult, QueryRow},
 };
 
 pub fn query_diagnostics_to_ui_error(diagnostics: &[QueryDiagnostic]) -> QueryUiError {
@@ -65,14 +60,25 @@ pub struct ExecuteDslResult {
     pub audit_log: DslExecutionAuditLog,
 }
 
+/// Port: runs a parsed pipeline against one open file.
+///
+/// The application layer decides *what* to run; how lines are read and decoded belongs to
+/// the implementation (`infra::physical_plan::FileDslRunner`).
+pub trait DslPipelineRunner {
+    fn run(
+        &self,
+        pipeline: &Pipeline,
+        tab_id: usize,
+        cancel: &CancelToken,
+        on_row: &mut dyn FnMut(&QueryRow),
+    ) -> Result<QueryResult, LogViewError>;
+}
+
 pub trait DslQueryService: Send + Sync {
-    #[expect(clippy::too_many_arguments, reason = "legacy")]
     fn execute(
         &self,
         command: &ExecuteDslCommand,
-        index: &LineIndex,
-        reader: &FileReader,
-        decoder: &dyn RowDecoder,
+        runner: &dyn DslPipelineRunner,
         cancel: &CancelToken,
         on_row: &mut dyn FnMut(&QueryRow),
     ) -> Result<ExecuteDslResult, LogViewError>;
@@ -85,27 +91,13 @@ impl DslQueryService for DslQueryApplicationService {
     fn execute(
         &self,
         command: &ExecuteDslCommand,
-        index: &LineIndex,
-        reader: &FileReader,
-        decoder: &dyn RowDecoder,
+        runner: &dyn DslPipelineRunner,
         cancel: &CancelToken,
         on_row: &mut dyn FnMut(&QueryRow),
     ) -> Result<ExecuteDslResult, LogViewError> {
         let started = std::time::Instant::now();
         let pipeline = crate::domain::query::parse(&command.query)?;
-        let executor = DslPlanExecutor;
-        let result = executor.execute_pipeline(
-            &pipeline,
-            index,
-            reader,
-            decoder,
-            cancel,
-            &ExecutionContext {
-                tab_id: Some(command.tab_id),
-            },
-            |_event| {},
-            on_row,
-        )?;
+        let result = runner.run(&pipeline, command.tab_id, cancel, on_row)?;
         let elapsed = started.elapsed().as_millis();
         let vm = ResultViewModel {
             row_count: result.rows.len(),

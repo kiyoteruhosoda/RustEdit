@@ -18,10 +18,11 @@ use crate::{
     },
 };
 
-/// Aggregate root for a single open log file.
+/// A single open log file: the facade over its index, reader and engines.
 ///
-/// Holds the `LineIndex`, `FileReader`, and provides all domain operations
-/// (read line, search, extract context). Does not depend on any UI code.
+/// Holds the `LineIndex`, `FileReader`, and provides the file operations
+/// (read line, search, extract context). It is built on the reader, the index
+/// builder and the cache, so it lives in `infra`; it does not depend on any UI code.
 pub struct LogFile {
     pub path: PathBuf,
     pub encoding: FileEncoding,

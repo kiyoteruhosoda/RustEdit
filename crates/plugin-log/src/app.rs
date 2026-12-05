@@ -11,12 +11,12 @@ use rust_log_view::{
         CommandEffect, CommandRequest, DslExecutionAuditLog, ResultViewModel, StartDslEffect,
         StartSearchEffect,
     },
-    domain::{
-        filter_pipeline::AppliedFilter,
+    domain::{filter_pipeline::AppliedFilter, schema::LogSchema},
+    infra::{
         log_file::{FileChange, LogFile},
-        schema::LogSchema,
+        physical_plan::FileDslRunner,
+        search_engine::CancelHandle,
     },
-    infra::search_engine::CancelHandle,
     render::{byte_renderer::DefaultRenderer, render_span::RenderConfig},
     types::{ContextConfig, DecoderPolicy, ExtractionResult, FileEncoding, QueryRow, SearchMatch},
 };
@@ -1144,9 +1144,7 @@ impl AppState {
             let mut since_wake = 0u32;
             match CommandBus::execute_dsl_stream(
                 &command,
-                &index,
-                &reader,
-                decoder.as_ref(),
+                &FileDslRunner::new(&index, &reader, decoder.as_ref()),
                 &token,
                 &mut |row| {
                     let _ = tx2.send(QueryMsg::Row(row.clone()));
@@ -1496,7 +1494,7 @@ impl AppState {
                     }
                 };
             let tx2 = tx.clone();
-            let result = rust_log_view::domain::log_file::LogFile::open(
+            let result = rust_log_view::infra::log_file::LogFile::open(
                 &path,
                 Some(encoding),
                 &cache,
@@ -1611,7 +1609,7 @@ impl AppState {
                 };
 
             let tx2 = tx.clone();
-            let result = rust_log_view::domain::log_file::LogFile::open(
+            let result = rust_log_view::infra::log_file::LogFile::open(
                 &path,
                 Some(encoding),
                 &cache,

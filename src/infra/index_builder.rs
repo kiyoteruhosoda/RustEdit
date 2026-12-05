@@ -111,7 +111,7 @@ impl IndexBuilder {
     /// Used by the follow / reload path so appending to a 1 GB log costs the
     /// size of the append rather than a full re-index. The caller is
     /// responsible for having established that the file only grew
-    /// (see [`crate::domain::log_file::FileChange`]).
+    /// (see [`crate::infra::log_file::FileChange`]).
     #[expect(clippy::too_many_lines, clippy::excessive_nesting, reason = "legacy")]
     pub fn scan_tail(
         path: &Path,
