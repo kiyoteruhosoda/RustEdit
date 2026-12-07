@@ -56,6 +56,7 @@ impl ShellApp {
         let active = self.win.active.and_then(|a| self.win.docs.get(a));
         let enabled = match spec.id.as_str() {
             "shell.save" | "shell.save_as" => active.is_some_and(|d| d.can_save()),
+            "shell.save_all" => self.win.docs.iter().any(|d| d.can_save() && d.is_dirty()),
             "shell.reload" | "shell.close_tab" => active.is_some(),
             _ => self.command_ready[index],
         };

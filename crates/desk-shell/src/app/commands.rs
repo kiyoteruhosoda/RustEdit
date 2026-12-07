@@ -44,6 +44,7 @@ impl ShellApp {
                     self.save_tab(a, true);
                 }
             }
+            "shell.save_all" => save_all(self),
             "shell.reload" => {
                 if let Some(a) = self.win.active {
                     self.reload_tab(a);
@@ -229,5 +230,20 @@ impl ShellApp {
                 }
             }
         }
+    }
+}
+
+/// Save every changed tab of the window, in tab order. A tab with no file
+/// yet asks where, as Save does; cancelling skips only that tab.
+fn save_all(app: &mut ShellApp) {
+    let saved = (0..app.win.docs.len())
+        .filter(|&i| {
+            let doc = &app.win.docs[i];
+            doc.can_save() && doc.is_dirty() && app.save_tab(i, false)
+        })
+        .count();
+    if saved > 0 {
+        let files = if saved == 1 { "file" } else { "files" };
+        app.actions.info(format!("Saved {saved} {files}"));
     }
 }

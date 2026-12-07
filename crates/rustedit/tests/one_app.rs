@@ -339,6 +339,35 @@ fn edit_and_save_through_the_shell() {
 }
 
 #[test]
+fn save_all_writes_every_changed_tab_and_leaves_the_rest() {
+    let mut app = App::new();
+    let a = app.write("a.txt", "alpha\n");
+    let b = app.write("b.txt", "beta\n");
+    let c = app.write("c.txt", "gamma\n");
+    // Change a and c; b stays as it is.
+    app.open(&a);
+    app.frame();
+    app.type_text("1 ");
+    app.open(&b);
+    app.open(&c);
+    app.frame();
+    app.type_text("3 ");
+    assert_eq!(app.shell.document_count(), 3);
+    let modified_b = std::fs::metadata(&b).unwrap().modified().unwrap();
+
+    app.press(Key::S, Modifiers::COMMAND.plus(Modifiers::ALT));
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "1 alpha\n");
+    assert_eq!(std::fs::read_to_string(&b).unwrap(), "beta\n");
+    assert_eq!(std::fs::read_to_string(&c).unwrap(), "3 gamma\n");
+    assert_eq!(
+        std::fs::metadata(&b).unwrap().modified().unwrap(),
+        modified_b,
+        "an unchanged tab is not written"
+    );
+    assert_eq!(app.shell.last_notice(), Some("Saved 2 files"));
+}
+
+#[test]
 fn closing_an_unsaved_tab_asks_first() {
     let mut app = App::new();
     app.press(Key::N, Modifiers::COMMAND);

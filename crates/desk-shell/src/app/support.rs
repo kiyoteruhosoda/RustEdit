@@ -264,6 +264,12 @@ pub(super) fn shell_commands() -> Vec<CommandSpec> {
             .icon(desk_ui::icons::FLOPPY_DISK_BACK)
             .menu("File")
             .shortcut(Shortcut::new(ctrl_shift, Key::S)),
+        CommandSpec::new("shell.save_all", "Save all")
+            .menu("File")
+            .shortcut(Shortcut::new(
+                Modifiers::COMMAND.plus(Modifiers::ALT),
+                Key::S,
+            )),
         CommandSpec::new("shell.reload", "Reload from disk")
             .icon(desk_ui::icons::ARROWS_CLOCKWISE)
             .menu("File")
