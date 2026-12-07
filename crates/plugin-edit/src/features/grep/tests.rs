@@ -1,5 +1,6 @@
 use super::*;
 use crate::shared::EditShared;
+use desk_shell::Actions;
 
 fn plugin_on(root: &Path) -> GrepPlugin {
     let mut plugin = GrepPlugin::new(EditShared::new());
@@ -99,4 +100,69 @@ fn history_keeps_the_latest_first_without_repeats() {
     }
     assert_eq!(list.len(), HISTORY);
     assert_eq!(list[0], "29");
+}
+
+/// Draw the panel the way the shell does (a resizable right side panel with
+/// a vertical scroll area) and return how wide the panel ended up.
+fn panel_width(ctx: &egui::Context, plugin: &mut GrepPlugin) -> f32 {
+    let mut actions = Actions::default();
+    let mut cx = Cx::new(&mut actions, None);
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            ..Default::default()
+        },
+        |ctx| {
+            egui::SidePanel::right("grep_panel_test")
+                .default_width(320.0)
+                .min_width(240.0)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            plugin.show_panel(ui, &mut cx);
+                        });
+                });
+        },
+    );
+    egui::containers::panel::PanelState::load(ctx, egui::Id::new("grep_panel_test"))
+        .expect("the panel was drawn")
+        .rect
+        .width()
+}
+
+#[test]
+fn the_panel_keeps_its_width_after_a_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(
+        root.join("a.txt"),
+        format!("needle {}\n", "long line ".repeat(200)),
+    )
+    .unwrap();
+    let mut plugin = plugin_on(root);
+    plugin.query = "needle".to_string();
+    finish(&mut plugin);
+    // The search went into the history, so the history button shows.
+    assert!(!plugin.history.is_empty());
+    plugin.error = Some(format!("A long message {}", "word ".repeat(100)));
+
+    let ctx = egui::Context::default();
+    desk_ui::fonts::install(&ctx, desk_ui::FontChoice::Bundled);
+    desk_ui::theme::apply(&ctx, 14.0, egui::ThemePreference::Dark);
+    let first = (0..3)
+        .map(|_| panel_width(&ctx, &mut plugin))
+        .last()
+        .unwrap();
+    for frame in 0..60 {
+        let width = panel_width(&ctx, &mut plugin);
+        assert!(
+            (width - first).abs() < 0.5,
+            "the panel grew from {first} to {width} by frame {frame}"
+        );
+    }
+    assert!(first < 400.0, "the panel opened {first} wide");
 }

@@ -28,38 +28,41 @@ impl GrepPlugin {
         let p = desk_ui::Palette::for_ui(ui);
         let mut search = false;
         ui.add_space(4.0);
+        // Right to left: the history button takes its own width first and the
+        // box gets exactly what is left. Guessing the button's width made the
+        // row wider than the panel, and the panel grew a little every frame.
         ui.horizontal(|ui| {
-            let history = !self.history.is_empty();
-            let width = ui.available_width() - if history { 28.0 } else { 0.0 };
-            let query = ui.add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("Find in files")
-                    .desired_width(width),
-            );
-            if std::mem::take(&mut self.focus_query) {
-                query.request_focus();
-            }
-            if query.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                search = true;
-            }
-            if history {
-                ui.menu_button(icons::CLOCK_COUNTER_CLOCKWISE, |ui| {
-                    for past in self.history.clone() {
-                        if ui.button(&past).clicked() {
-                            self.query = past;
-                            search = true;
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !self.history.is_empty() {
+                    ui.menu_button(icons::CLOCK_COUNTER_CLOCKWISE, |ui| {
+                        for past in self.history.clone() {
+                            if ui.button(&past).clicked() {
+                                self.query = past;
+                                search = true;
+                                ui.close_menu();
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("Clear history").clicked() {
+                            self.history.clear();
                             ui.close_menu();
                         }
-                    }
-                    ui.separator();
-                    if ui.button("Clear history").clicked() {
-                        self.history.clear();
-                        ui.close_menu();
-                    }
-                })
-                .response
-                .on_hover_text("Recent searches");
-            }
+                    })
+                    .response
+                    .on_hover_text("Recent searches");
+                }
+                let query = ui.add(
+                    egui::TextEdit::singleline(&mut self.query)
+                        .hint_text("Find in files")
+                        .desired_width(ui.available_width()),
+                );
+                if std::mem::take(&mut self.focus_query) {
+                    query.request_focus();
+                }
+                if query.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    search = true;
+                }
+            });
         });
         ui.horizontal(|ui| {
             for (value, label, hover) in [
