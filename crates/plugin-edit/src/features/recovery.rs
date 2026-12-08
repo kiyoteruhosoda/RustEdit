@@ -183,7 +183,7 @@ impl Plugin for RecoveryPlugin {
         }
         let mut choice = None;
         egui::Window::new("Unsaved documents")
-            .id(egui::Id::new("recovery.dialog"))
+            .id(egui::Id::unique("recovery.dialog"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 96.0])

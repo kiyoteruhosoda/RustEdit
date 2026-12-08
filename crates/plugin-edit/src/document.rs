@@ -60,10 +60,10 @@ impl Clipboard for FrameClipboard {
 fn metrics_for(ui: &egui::Ui) -> (FontMetrics, FontId) {
     let size = egui::TextStyle::Monospace.resolve(ui.style()).size;
     let (cell, font_size) = grid_font_size(size, |s| {
-        ui.fonts(|f| f.glyph_width(&FontId::monospace(s), '0'))
+        ui.fonts_mut(|f| f.glyph_width(&FontId::monospace(s), '0'))
     });
     let font = FontId::monospace(font_size);
-    let row = ui.fonts(|f| f.row_height(&font));
+    let row = ui.fonts_mut(|f| f.row_height(&font));
     let metrics = FontMetrics {
         line_height: (row + 3.0).ceil() as i32,
         char_width: cell as i32,
@@ -327,7 +327,7 @@ impl TextDocument {
                 if ui.button(item.title).clicked() {
                     actions.push(Action::RunCommand(item.id));
                     actions.push(Action::FocusDocument);
-                    ui.close_menu();
+                    ui.close();
                 }
             }
         });
@@ -384,8 +384,10 @@ pub fn ime_area(
     )
     .intersect(editor);
     egui::output::IMEOutput {
+        purpose: egui::IMEPurpose::Normal,
         rect: line,
         cursor_rect: line,
+        should_interrupt_composition: false,
     }
 }
 

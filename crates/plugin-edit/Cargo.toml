@@ -15,8 +15,8 @@ edicore-render = { path = "../edicore-render" }
 edicore-syntax = { path = "../edicore-syntax" }
 edicore-text = { path = "../edicore-text" }
 edicore-view = { path = "../edicore-view" }
-eframe = "0.31"
-egui = "0.31"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
+egui = "0.38"
 chardetng = "0.1"
 encoding_rs = "0.8"
 regex = "1"

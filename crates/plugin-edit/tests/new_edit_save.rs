@@ -76,13 +76,15 @@ impl Harness {
             ..RawInput::default()
         };
         let doc = &mut self.doc;
-        let output = self.ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let output = self.ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let mut actions = Actions::default();
                 doc.show(ui, take_focus, &mut actions);
             });
         });
-        self.output = output.platform_output;
+        self.output = output.platform_output.clone();
+        // No renderer here: let go of the texture changes on purpose.
+        output.drop_without_applying_deltas();
     }
 
     fn send(&mut self, events: Vec<Event>) {
@@ -240,9 +242,10 @@ fn paste_selection_and_ime_commit_all_reach_the_file() {
     assert_eq!(editor.text(), "pasted");
 
     // Composing text stays out of the document until it is committed.
-    editor.send(vec![Event::Ime(egui::ImeEvent::Preedit(
-        "にほ".to_string(),
-    ))]);
+    editor.send(vec![Event::Ime(egui::ImeEvent::Preedit {
+        text: "にほ".to_string(),
+        active_range_chars: None,
+    })]);
     assert_eq!(editor.text(), "pasted");
     editor.send(vec![Event::Ime(egui::ImeEvent::Commit("日本".to_string()))]);
     assert_eq!(editor.text(), "pasted日本");

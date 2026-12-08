@@ -249,11 +249,12 @@ fn frame(ctx: &egui::Context, tree: &mut FileTree, events: Vec<egui::Event>) -> 
         ..Default::default()
     };
     let mut click = None;
-    let _ = ctx.run(input, |ctx| {
+    ctx.run_ui(input, |ui| {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show(ctx, |ui| click = tree.show(ui, None));
-    });
+            .show(ui, |ui| click = tree.show(ui, None));
+    })
+    .drop_without_applying_deltas();
     click
 }
 
@@ -282,7 +283,7 @@ fn drag(ctx: &egui::Context, tree: &mut FileTree, from: egui::Pos2, to: egui::Po
 
 /// The middle of row `i` of the tree, in a window from `frame`.
 fn row_at(ctx: &egui::Context, i: usize) -> egui::Pos2 {
-    let h = ctx.style().spacing.interact_size.y;
+    let h = ctx.global_style().spacing.interact_size.y;
     egui::pos2(60.0, h * i as f32 + h / 2.0)
 }
 

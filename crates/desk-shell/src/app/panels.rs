@@ -3,57 +3,54 @@
 use super::*;
 
 impl ShellApp {
-    pub(super) fn show_status_bar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom(egui::Id::new("status_bar").with(self.win.id)).show(
-            ctx,
-            |ui| {
-                let p = Palette::for_ui(ui);
-                let expired = self.win.notice.as_ref().is_some_and(|n| {
-                    n.level == NoticeLevel::Info && n.at.elapsed() > Duration::from_secs(5)
-                });
-                if expired {
-                    self.win.notice = None;
+    pub(super) fn show_status_bar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom(("status_bar", self.win.id)).show(ui, |ui| {
+            let p = Palette::for_ui(ui);
+            let expired = self.win.notice.as_ref().is_some_and(|n| {
+                n.level == NoticeLevel::Info && n.at.elapsed() > Duration::from_secs(5)
+            });
+            if expired {
+                self.win.notice = None;
+            }
+            ui.horizontal(|ui| {
+                if let Some(a) = self.win.active
+                    && let Some(doc) = self.win.docs.get_mut(a)
+                {
+                    doc.status(ui, &mut self.actions);
                 }
-                ui.horizontal(|ui| {
-                    if let Some(a) = self.win.active
-                        && let Some(doc) = self.win.docs.get_mut(a)
-                    {
-                        doc.status(ui, &mut self.actions);
+                if let Some(notice) = &self.win.notice {
+                    let (icon, color) = match notice.level {
+                        NoticeLevel::Error => ("⚠", p.error),
+                        NoticeLevel::Info => ("ℹ", p.accent),
+                    };
+                    ui.separator();
+                    ui.colored_label(color, format!("{icon} {}", notice.message));
+                    if ui.small_button("✕").on_hover_text("Dismiss").clicked() {
+                        self.win.notice = None;
                     }
-                    if let Some(notice) = &self.win.notice {
-                        let (icon, color) = match notice.level {
-                            NoticeLevel::Error => ("⚠", p.error),
-                            NoticeLevel::Info => ("ℹ", p.accent),
-                        };
+                }
+                let mut texts = Vec::new();
+                for i in 0..self.plugins.len() {
+                    if self.plugins[i].enabled {
+                        let doc = self.win.active.and_then(|a| self.win.docs.get_mut(a));
+                        let mut cx = Cx::new(&mut self.actions, doc);
+                        if let Some(text) = self.plugins[i].plugin.status_text(&mut cx) {
+                            texts.push((text, self.plugins[i].plugin.status_busy()));
+                        }
+                    }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    for (text, busy) in texts {
+                        ui.label(text);
+                        // Right to left: the spinner sits before the text.
+                        if busy {
+                            ui.spinner();
+                        }
                         ui.separator();
-                        ui.colored_label(color, format!("{icon} {}", notice.message));
-                        if ui.small_button("✕").on_hover_text("Dismiss").clicked() {
-                            self.win.notice = None;
-                        }
                     }
-                    let mut texts = Vec::new();
-                    for i in 0..self.plugins.len() {
-                        if self.plugins[i].enabled {
-                            let doc = self.win.active.and_then(|a| self.win.docs.get_mut(a));
-                            let mut cx = Cx::new(&mut self.actions, doc);
-                            if let Some(text) = self.plugins[i].plugin.status_text(&mut cx) {
-                                texts.push((text, self.plugins[i].plugin.status_busy()));
-                            }
-                        }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        for (text, busy) in texts {
-                            ui.label(text);
-                            // Right to left: the spinner sits before the text.
-                            if busy {
-                                ui.spinner();
-                            }
-                            ui.separator();
-                        }
-                    });
                 });
-            },
-        );
+            });
+        });
     }
 
     /// The sidebar plugin on offer: the first that has one to show now.
@@ -64,7 +61,7 @@ impl ShellApp {
     }
 
     /// The column on the left, beside every tab (VS Code's Explorer).
-    pub(super) fn show_sidebar(&mut self, ctx: &egui::Context) {
+    pub(super) fn show_sidebar(&mut self, ui: &mut egui::Ui) {
         if self.win.sidebar_hidden {
             return;
         }
@@ -75,10 +72,10 @@ impl ShellApp {
             .plugin
             .sidebar_title()
             .unwrap_or_default();
-        egui::SidePanel::left(egui::Id::new("plugin_sidebar").with(self.win.id))
-            .default_width(240.0)
-            .min_width(140.0)
-            .show(ctx, |ui| {
+        egui::Panel::left(("plugin_sidebar", self.win.id))
+            .default_size(240.0)
+            .min_size(140.0)
+            .show(ui, |ui| {
                 let mut close = false;
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -107,7 +104,7 @@ impl ShellApp {
     }
 
     #[expect(clippy::excessive_nesting, reason = "legacy")]
-    pub(super) fn show_side_panel(&mut self, ctx: &egui::Context) {
+    pub(super) fn show_side_panel(&mut self, ui: &mut egui::Ui) {
         let Some(id) = self.win.panel else { return };
         // Off, or not for the active document (the last tab may just have closed).
         let ids = self.panel_ids();
@@ -116,10 +113,10 @@ impl ShellApp {
             self.win.panel = None;
             return;
         };
-        egui::SidePanel::right(egui::Id::new("plugin_panel").with(self.win.id))
-            .default_width(320.0)
-            .min_width(240.0)
-            .show(ctx, |ui| {
+        egui::Panel::right(("plugin_panel", self.win.id))
+            .default_size(320.0)
+            .min_size(240.0)
+            .show(ui, |ui| {
                 let mut close = false;
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -167,16 +164,16 @@ impl ShellApp {
         let mut open = true;
         let mut toggled: Vec<(usize, bool)> = Vec::new();
         egui::Window::new("Settings")
-            .id(egui::Id::new("settings_window"))
+            .id(egui::Id::unique("settings_window"))
             .collapsible(false)
             .resizable(false)
             .default_width(460.0)
             .pivot(egui::Align2::CENTER_TOP)
-            .default_pos(ctx.screen_rect().center_top() + egui::vec2(0.0, 72.0))
+            .default_pos(ctx.content_rect().center_top() + egui::vec2(0.0, 72.0))
             .open(&mut open)
             .show(ctx, |ui| {
                 // Plugins add to this, so it can outgrow any window.
-                let tallest = (ctx.screen_rect().height() - 150.0).max(160.0);
+                let tallest = (ctx.content_rect().height() - 150.0).max(160.0);
                 egui::ScrollArea::vertical()
                     .id_salt("settings_scroll")
                     .max_height(tallest)

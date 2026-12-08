@@ -232,7 +232,7 @@ impl LogSelectionPolicyView {
                             self.focus_pending = false;
                         }
                         editor_focused = output.response.has_focus();
-                        cursor_char = output.cursor_range.map(|range| range.primary.ccursor.index);
+                        cursor_char = output.cursor_range.map(|range| range.primary.index.0);
                     });
                 self.show_dsl_completions(ui, state, cursor_char, editor_focused);
                 self.show_dsl_diagnostics(ui, state);

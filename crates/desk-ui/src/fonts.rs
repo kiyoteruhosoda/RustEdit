@@ -74,7 +74,64 @@ pub fn install(ctx: &egui::Context, choice: FontChoice) {
     ctx.set_fonts(definitions(choice, Path::new(BUNDLED_CJK)));
 }
 
-/// The font stacks, every face centred in its row (see `centred`).
+/// Every face the stacks are made of, read from their files.
+struct Faces {
+    mono: Face,
+    ui: Face,
+    strong: Face,
+    symbols: Face,
+    mono_cjk: Option<Face>,
+    ui_cjk: Option<Face>,
+    bundled_cjk: Option<Face>,
+    icons: Face,
+}
+
+impl Faces {
+    fn read(choice: FontChoice, bundled_cjk: &Path) -> Self {
+        // Each face falls back on its own: a machine without Segoe UI still gets
+        // Consolas if it has that.
+        let system = |paths: &[&str]| match choice {
+            FontChoice::VsCode => first_readable(paths),
+            FontChoice::Bundled => None,
+        };
+        let mono = match system(VSCODE_MONO) {
+            Some(bytes) => Face::new("consolas", bytes, LATIN_PROBES),
+            None => Face::new("iosevka-term", MONO.to_vec(), LATIN_PROBES),
+        };
+        let ui = match system(VSCODE_UI) {
+            Some(bytes) => Face::new("segoe-ui", bytes, LATIN_PROBES),
+            None => Face::new("iosevka-aile", UI.to_vec(), LATIN_PROBES),
+        };
+        let strong = match system(VSCODE_STRONG) {
+            Some(bytes) => Face::new("segoe-ui-semibold", bytes, LATIN_PROBES),
+            None => Face::new("iosevka-aile-semibold", UI_STRONG.to_vec(), LATIN_PROBES),
+        };
+        let symbols = Face::new("dejavu-mono", SYMBOLS.to_vec(), SYMBOL_PROBES);
+        let mono_cjk = read_first(MONO_CJK_PATHS).map(|b| Face::new("cjk-mono", b, CJK_PROBES));
+        let ui_cjk = read_first(UI_CJK_PATHS).map(|b| Face::new("cjk-ui", b, CJK_PROBES));
+        let bundled_cjk = std::fs::read(bundled_cjk)
+            .ok()
+            .map(|b| Face::new("cjk-bundled", b, CJK_PROBES));
+        // Toolbar icons: right after the UI face, which has none of these.
+        let icons = Face::new(
+            "phosphor",
+            egui_phosphor::Variant::Regular.font_bytes().to_vec(),
+            ICON_PROBES,
+        );
+        Self {
+            mono,
+            ui,
+            strong,
+            symbols,
+            mono_cjk,
+            ui_cjk,
+            bundled_cjk,
+            icons,
+        }
+    }
+}
+
+/// The font stacks, every face centred in its row (see `centre_shift`).
 fn definitions(choice: FontChoice, bundled_cjk: &Path) -> FontDefinitions {
     let mut defs = FontDefinitions::default();
     // egui's own glyph fonts, kept as the last resort for icons and emoji.
@@ -89,61 +146,66 @@ fn definitions(choice: FontChoice, bundled_cjk: &Path) -> FontDefinitions {
         .cloned()
         .unwrap_or_default();
 
-    let mut add = |name: &str, data: FontData| -> String {
-        defs.font_data.insert(name.to_owned(), Arc::new(data));
-        name.to_owned()
+    let Faces {
+        mono,
+        ui,
+        strong,
+        symbols,
+        mono_cjk,
+        ui_cjk,
+        bundled_cjk,
+        icons,
+    } = Faces::read(choice, bundled_cjk);
+
+    // A stack's faces, each centred in rows of the stack's first face.
+    let mut stack = |faces: &[Option<&Face>], fallback: &[String]| -> Vec<String> {
+        let mut faces = faces.iter().flatten();
+        let Some(first) = faces.next() else {
+            return fallback.to_vec();
+        };
+        let mut names = vec![first.name.clone()];
+        defs.font_data
+            .insert(first.name.clone(), Arc::new(first.placed(first)));
+        for face in faces {
+            // The same file behind another first face sits elsewhere, so it
+            // is a face of its own (the bytes are shared, not copied).
+            let name = format!("{}@{}", face.name, first.name);
+            defs.font_data
+                .insert(name.clone(), Arc::new(face.placed(first)));
+            names.push(name);
+        }
+        names.extend_from_slice(fallback);
+        names
     };
 
-    // Each face falls back on its own: a machine without Segoe UI still gets
-    // Consolas if it has that.
-    let system = |paths: &[&str]| match choice {
-        FontChoice::VsCode => first_readable(paths),
-        FontChoice::Bundled => None,
-    };
-    let mono = match system(VSCODE_MONO) {
-        Some(bytes) => add("consolas", centred(bytes, LATIN_PROBES)),
-        None => add("iosevka-term", centred(MONO.to_vec(), LATIN_PROBES)),
-    };
-    let ui = match system(VSCODE_UI) {
-        Some(bytes) => add("segoe-ui", centred(bytes, LATIN_PROBES)),
-        None => add("iosevka-aile", centred(UI.to_vec(), LATIN_PROBES)),
-    };
-    let strong = match system(VSCODE_STRONG) {
-        Some(bytes) => add("segoe-ui-semibold", centred(bytes, LATIN_PROBES)),
-        None => add(
-            "iosevka-aile-semibold",
-            centred(UI_STRONG.to_vec(), LATIN_PROBES),
-        ),
-    };
-    let symbols = add("dejavu-mono", centred(SYMBOLS.to_vec(), SYMBOL_PROBES));
-    let mono_cjk = read_first(MONO_CJK_PATHS).map(|b| add("cjk-mono", centred(b, CJK_PROBES)));
-    let ui_cjk = read_first(UI_CJK_PATHS).map(|b| add("cjk-ui", centred(b, CJK_PROBES)));
-    let bundled_cjk = std::fs::read(bundled_cjk)
-        .ok()
-        .map(|b| add("cjk-bundled", centred(b, CJK_PROBES)));
-    // Toolbar icons: right after the UI face, which has none of these.
-    let icons = add(
-        "phosphor",
-        centred(
-            egui_phosphor::Variant::Regular.font_data().font.to_vec(),
-            ICON_PROBES,
-        ),
+    let mono_stack = stack(
+        &[
+            Some(&mono),
+            mono_cjk.as_ref(),
+            bundled_cjk.as_ref(),
+            Some(&symbols),
+        ],
+        &fallback_mono,
     );
-
-    let stack = |first: &String, cjk: &Option<String>, rest: &[String]| -> Vec<String> {
-        std::iter::once(first)
-            .chain(cjk)
-            .chain(&bundled_cjk)
-            .chain(std::iter::once(&symbols))
-            .chain(rest)
-            .cloned()
-            .collect()
-    };
-
-    let mono_stack = stack(&mono, &mono_cjk, &fallback_mono);
-    let mut ui_stack = stack(&ui, &ui_cjk, &fallback_ui);
-    ui_stack.insert(1, icons);
-    let strong_stack = stack(&strong, &ui_cjk, &fallback_ui);
+    let ui_stack = stack(
+        &[
+            Some(&ui),
+            Some(&icons),
+            ui_cjk.as_ref(),
+            bundled_cjk.as_ref(),
+            Some(&symbols),
+        ],
+        &fallback_ui,
+    );
+    let strong_stack = stack(
+        &[
+            Some(&strong),
+            ui_cjk.as_ref(),
+            bundled_cjk.as_ref(),
+            Some(&symbols),
+        ],
+        &fallback_ui,
+    );
     // Headings are the UI face in its heavier weight, nothing of their own.
     let display_stack = strong_stack.clone();
 
@@ -168,7 +230,7 @@ const ICON_PROBES: &[&str] = &[
 ];
 
 /// What of a face egui's layout uses, as fractions of the size it is drawn
-/// at (ab_glyph scales a face so ascent − descent is that size).
+/// at (egui draws a face at its em: the size is one em).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Vertical {
     /// Top of the row to the baseline.
@@ -188,8 +250,8 @@ fn vertical(bytes: &[u8], probes: &[char]) -> Option<Vertical> {
         font.descent_unscaled(),
         font.line_gap_unscaled(),
     );
-    let span = ascent - descent;
-    if span <= 0.0 {
+    let em = font.units_per_em()?;
+    if em <= 0.0 {
         return None;
     }
     // Font units, y up from the baseline.
@@ -207,33 +269,54 @@ fn vertical(bytes: &[u8], probes: &[char]) -> Option<Vertical> {
     }
     let middle = middles.iter().sum::<f32>() / middles.len() as f32;
     Some(Vertical {
-        ascent: ascent / span,
-        height: (span + gap) / span,
-        middle: middle / span,
+        ascent: ascent / em,
+        height: (ascent - descent + gap) / em,
+        middle: middle / em,
     })
 }
 
-/// How far down, as a fraction of the size, to draw a face so the middle
-/// of its glyphs is the middle of the row.
+/// How far down, as a fraction of the size, to draw `face` so the middle
+/// of its glyphs is the middle of a row of `row`, the first face of its
+/// stack.
 ///
-/// Every face's own ascent puts its baseline: a face with room above for
-/// accents drew its letters high in the row, and so did every button,
-/// menu, tab and the text, since widgets centre the row, not the ink.
-/// egui also centres a fallback face's row in the first face's row
-/// (epaint `text_layout`), which cancels out of this: the shift depends on
-/// the face alone, wherever in a stack it stands.
-fn centre_shift(face: Vertical) -> f32 {
-    face.middle + 0.5 * face.height - face.ascent
+/// The ascent puts the baseline: a face with room above for accents drew
+/// its letters high in the row, and so did every button, menu, tab and the
+/// text, since widgets centre the row, not the ink. Since egui 0.38 every
+/// glyph of a row sits on the first face's baseline, whichever face it
+/// comes from, so a fallback face's shift depends on the face in front.
+fn centre_shift(row: Vertical, face: Vertical) -> f32 {
+    face.middle + 0.5 * row.height - row.ascent
 }
 
-/// `bytes` with its glyphs moved onto the middle of the row. Only the
-/// drawing moves: rows, widths and the grid stay.
-fn centred(bytes: Vec<u8>, probes: &[impl Probe]) -> FontData {
-    let chars: Vec<char> = probes.iter().filter_map(Probe::char).collect();
-    let shift = vertical(&bytes, &chars).map_or(0.0, centre_shift);
-    let mut data = FontData::from_owned(bytes);
-    data.tweak.y_offset_factor = shift;
-    data
+/// A face as read from its file, before it is placed in a stack.
+struct Face {
+    name: String,
+    data: FontData,
+    /// `None` for a face that cannot be read: it is left where it is.
+    vertical: Option<Vertical>,
+}
+
+impl Face {
+    fn new(name: &str, bytes: Vec<u8>, probes: &[impl Probe]) -> Self {
+        let chars: Vec<char> = probes.iter().filter_map(Probe::char).collect();
+        let vertical = vertical(&bytes, &chars);
+        Self {
+            name: name.to_owned(),
+            data: FontData::from_owned(bytes),
+            vertical,
+        }
+    }
+
+    /// This face with its glyphs moved onto the middle of `first`'s rows.
+    /// Only the drawing moves: rows, widths and the grid stay.
+    fn placed(&self, first: &Face) -> FontData {
+        let mut data = self.data.clone();
+        data.tweak.y_offset_factor = match (first.vertical, self.vertical) {
+            (Some(row), Some(face)) => centre_shift(row, face),
+            _ => 0.0,
+        };
+        data
+    }
 }
 
 /// A glyph to measure: a character, or an icon given as its one-character
@@ -281,15 +364,19 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.set_fonts(defs);
         // Fonts set now take effect on the next frame.
-        let _ = ctx.run(egui::RawInput::default(), |_| {});
-        let galley = ctx.fonts(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE));
+        ctx.run_pass(egui::RawInput::default(), |_| {})
+            .drop_without_applying_deltas();
+        let galley =
+            ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE));
         let row = &galley.rows[0];
-        let row_middle = (row.rect.min.y + row.rect.max.y) / 2.0;
+        let rect = row.rect();
+        let row_middle = (rect.min.y + rect.max.y) / 2.0;
         row.glyphs
             .iter()
             .filter(|g| g.uv_rect.size.y > 0.0)
             .map(|g| {
-                let top = g.pos.y + g.uv_rect.offset.y;
+                // A glyph's position is relative to its row.
+                let top = row.pos.y + g.pos.y + g.uv_rect.offset.y;
                 let middle = top + g.uv_rect.size.y / 2.0;
                 (g.chr, middle - row_middle)
             })
@@ -341,7 +428,8 @@ mod tests {
 
     #[test]
     fn a_face_that_cannot_be_read_is_left_where_it_is() {
-        let data = centred(b"not a font".to_vec(), LATIN_PROBES);
+        let face = Face::new("broken", b"not a font".to_vec(), LATIN_PROBES);
+        let data = face.placed(&face);
         assert_eq!(data.tweak.y_offset_factor, 0.0);
     }
 

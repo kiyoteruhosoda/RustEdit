@@ -417,7 +417,7 @@ impl FileTree {
                 }
             } else {
                 let name = theme::fit_width(&row.entry.name, room, |s| {
-                    ui.fonts(|f| f.layout_no_wrap(s.to_string(), font.clone(), ink).size().x)
+                    ui.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), ink).size().x)
                 });
                 ui.painter().text(
                     egui::pos2(x, mid),
@@ -428,7 +428,7 @@ impl FileTree {
                 );
             }
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &row.entry.name)
+                egui::WidgetInfo::labeled(egui::Role::Button, true, &row.entry.name)
             });
             if self.reveal.as_deref() == Some(row.entry.path.as_path()) {
                 response.scroll_to_me(None);
@@ -439,15 +439,15 @@ impl FileTree {
                     let label = if row.expanded { "Close" } else { "Open" };
                     if ui.button(label).clicked() {
                         toggle = Some(row.entry.path.clone());
-                        ui.close_menu();
+                        ui.close();
                     }
                 } else if ui.button("Open in new window").clicked() {
                     click = Some(Click::OpenInNewWindow(row.entry.path.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if row.entry.is_dir && ui.button("Find in folder…").clicked() {
                     click = Some(Click::FindIn(row.entry.path.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("New folder").clicked() {
                     // Inside a folder; beside a file.
@@ -457,16 +457,16 @@ impl FileTree {
                         row.entry.path.parent()
                     };
                     new_folder_in = parent.map(Path::to_path_buf);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Rename…").clicked() {
                     self.start_rename(&row.entry.path);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Delete").clicked() {
                     self.ask_delete(row.entry.clone());
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             if editing {
@@ -540,15 +540,15 @@ impl FileTree {
         below.context_menu(|ui| {
             if ui.button("New folder").clicked() {
                 new_folder_in = Some(self.root.clone());
-                ui.close_menu();
+                ui.close();
             }
             if ui.button("Find in folder…").clicked() {
                 click = Some(Click::FindIn(self.root.clone()));
-                ui.close_menu();
+                ui.close();
             }
             if ui.button("Collapse folders").clicked() {
                 self.collapse_all();
-                ui.close_menu();
+                ui.close();
             }
         });
         // Not in the tree (a file just removed, say): stop looking for it.

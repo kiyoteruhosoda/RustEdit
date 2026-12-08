@@ -7,7 +7,7 @@ impl ShellApp {
 
     pub(super) fn show_menu_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let mut run: Option<String> = None;
-        egui::menu::bar(ui, |ui| {
+        egui::MenuBar::new().ui(ui, |ui| {
             let tree = std::mem::take(&mut self.menu_tree);
             // Plugins may add to Help; it stays one menu, last, with the
             // shell's own entries at its foot.
@@ -35,11 +35,11 @@ impl ShellApp {
                     .clicked()
                 {
                     run = Some("shell.palette".to_string());
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("About").clicked() {
                     run = Some("shell.about".to_string());
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             self.menu_tree = tree;
@@ -318,7 +318,7 @@ impl ShellApp {
             }
             if ui.add_enabled(enabled, button).clicked() {
                 *run = Some(spec.id.clone());
-                ui.close_menu();
+                ui.close();
             }
         }
         if node.name == "File" {
@@ -342,7 +342,7 @@ impl ShellApp {
                         .clicked()
                     {
                         self.actions.push(Action::OpenPath(path));
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             });
@@ -357,7 +357,7 @@ impl ShellApp {
                         .radio_value(&mut self.settings.theme, choice, choice.label())
                         .clicked()
                     {
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             });

@@ -106,7 +106,7 @@ impl DocumentView for TextDocument {
         self.shown_pass = ui.ctx().cumulative_pass_nr();
 
         let rect = ui.available_rect_before_wrap();
-        let id = ui.id().with("text_document");
+        let id = ui.scope_id().with("text_document");
         let resp = ui.interact(rect, id, Sense::click_and_drag());
         if take_focus || resp.clicked() || resp.drag_started() {
             resp.request_focus();
@@ -184,7 +184,7 @@ impl DocumentView for TextDocument {
                         .on_disabled_hover_text("Save or undo the changes first");
                     if item.clicked() {
                         choice = Some(EncodingChoice::Reopen(encoding));
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 ui.separator();
@@ -196,7 +196,7 @@ impl DocumentView for TextDocument {
                     .clicked()
                 {
                     choice = Some(EncodingChoice::Save(encoding));
-                    ui.close_menu();
+                    ui.close();
                 }
             }
         })
@@ -221,7 +221,7 @@ impl DocumentView for TextDocument {
                 };
                 if ui.radio(current == target, label).clicked() {
                     convert = Some(target);
-                    ui.close_menu();
+                    ui.close();
                 }
             }
         })

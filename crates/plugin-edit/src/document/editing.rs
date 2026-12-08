@@ -134,7 +134,9 @@ impl TextDocument {
                     clipboard.incoming = text;
                     self.apply(&ViewCommand::Paste, &mut clipboard);
                 }
-                InputEvent::Ime(ImeEvent::Preedit(text)) => {
+                // An empty pre-edit is also how a dismissed IME shows up: egui
+                // no longer passes on `Disabled`.
+                InputEvent::Ime(ImeEvent::Preedit { text, .. }) => {
                     if !text.is_empty() {
                         self.taken_preedit = None;
                     }
@@ -145,10 +147,6 @@ impl TextDocument {
                     if self.taken_preedit.take().as_ref() != Some(&text) {
                         self.apply(&keys::command_for_text(text), &mut clipboard);
                     }
-                }
-                InputEvent::Ime(ImeEvent::Disabled) => {
-                    self.preedit.clear();
-                    self.taken_preedit = None;
                 }
                 _ => {}
             }
@@ -215,7 +213,8 @@ impl TextDocument {
         }
 
         if ui.rect_contains_pointer(rect) {
-            let (delta, shift) = ui.input(|i| (i.raw_scroll_delta, i.modifiers.shift));
+            let delta = raw_wheel_delta(ui);
+            let shift = ui.input(|i| i.modifiers.shift);
             let metrics = self.view.viewport().metrics;
             // A sideways wheel, or Shift with an ordinary one.
             let (dx, dy) = if shift {
@@ -307,4 +306,26 @@ impl TextDocument {
             text.y as f32 + row as f32 * vp.metrics.line_height as f32,
         )
     }
+}
+
+/// The wheel's movement this frame, in points and not smoothed. egui 0.35
+/// dropped `InputState::raw_scroll_delta`; its smoothed delta also turns
+/// Shift+wheel sideways itself, which `handle_pointer` does on its own.
+fn raw_wheel_delta(ui: &egui::Ui) -> egui::Vec2 {
+    let line = ui.ctx().options(|o| o.input_options.line_scroll_speed);
+    ui.input(|i| {
+        let page = i.viewport_rect().height();
+        i.events
+            .iter()
+            .fold(egui::Vec2::ZERO, |sum, event| match event {
+                egui::Event::MouseWheel { unit, delta, .. } => {
+                    sum + match unit {
+                        egui::MouseWheelUnit::Point => *delta,
+                        egui::MouseWheelUnit::Line => *delta * line,
+                        egui::MouseWheelUnit::Page => *delta * page,
+                    }
+                }
+                _ => sum,
+            })
+    })
 }

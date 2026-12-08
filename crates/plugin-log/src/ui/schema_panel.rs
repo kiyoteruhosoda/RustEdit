@@ -336,7 +336,7 @@ pub fn show_schema_editor(ctx: &egui::Context, state: &mut AppState) {
     let mut editor = std::mem::take(&mut state.schema_editor);
 
     egui::Window::new("Edit schema")
-        .id(egui::Id::new("schema_editor_window"))
+        .id(egui::Id::unique("schema_editor_window"))
         .collapsible(false)
         .resizable(true)
         .default_width(520.0)

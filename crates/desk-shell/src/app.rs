@@ -655,7 +655,7 @@ impl ShellApp {
             theme::apply(ctx, look.0, look.1.preference());
             self.applied_look = Some(look);
         }
-        let dark = ctx.style().visuals.dark_mode;
+        let dark = ctx.global_style().visuals.dark_mode;
         if self.last_dark != Some(dark) {
             self.last_dark = Some(dark);
             self.emit(Event::ThemeChanged { dark });
@@ -702,8 +702,8 @@ impl ShellApp {
 }
 
 impl eframe::App for ShellApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.frame(ctx);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame(ui);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

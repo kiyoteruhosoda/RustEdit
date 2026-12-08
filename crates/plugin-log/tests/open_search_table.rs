@@ -60,13 +60,15 @@ impl Harness {
             ..RawInput::default()
         };
         let doc = &mut self.doc;
-        let _ = self.ctx.run(input, |ctx| {
-            let mut actions = Actions::default();
-            doc.poll(ctx, &mut actions);
-            egui::CentralPanel::default().show(ctx, |ui| {
-                doc.show(ui, false, &mut actions);
-            });
-        });
+        self.ctx
+            .run_ui(input, |ui| {
+                let mut actions = Actions::default();
+                doc.poll(ui.ctx(), &mut actions);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    doc.show(ui, false, &mut actions);
+                });
+            })
+            .drop_without_applying_deltas();
     }
 
     fn log(&mut self) -> &mut LogDocument {

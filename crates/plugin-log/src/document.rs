@@ -242,7 +242,7 @@ impl LogDocument {
         let Some(cmd) = crate::ui::command_registry::shortcut_fired(ctx) else {
             return;
         };
-        if ctx.wants_keyboard_input()
+        if ctx.egui_wants_keyboard_input()
             && !crate::ui::command_registry::allowed_during_text_input(cmd)
         {
             return;
@@ -263,11 +263,11 @@ impl LogDocument {
             egui::ViewportBuilder::default()
                 .with_title("RustLogView Debug")
                 .with_inner_size([700.0, 560.0]),
-            |ctx, _class| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            |ui, _class| {
+                egui::CentralPanel::default().show(ui, |ui| {
                     debug_window.show_contents(ui, state);
                 });
-                if ctx.input(|i| i.viewport().close_requested()) {
+                if ui.input(|i| i.viewport().close_requested()) {
                     close_requested = true;
                 }
             },
@@ -324,13 +324,13 @@ impl DocumentView for LogDocument {
         self.handle_shortcuts(&ctx, actions);
 
         if self.state.active().is_some() {
-            egui::TopBottomPanel::top(ui.id().with("log_view_bar")).show_inside(ui, |ui| {
+            egui::Panel::top("log_view_bar").show(ui, |ui| {
                 crate::ui::chrome::view_bar(ui, &mut self.state, &mut self.file_panel, actions);
             });
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show_inside(ui, |ui| match self.state.active().map(|f| f.ui.view) {
+            .show(ui, |ui| match self.state.active().map(|f| f.ui.view) {
                 None => show_opening(ui, &self.state),
                 Some(ActiveView::LogView) | Some(ActiveView::SearchResults) => {
                     self.log_view.show(ui, &mut self.state);

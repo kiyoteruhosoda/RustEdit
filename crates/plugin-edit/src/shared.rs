@@ -152,11 +152,12 @@ impl EditShared {
     /// (`※`); one it has keeps its narrow glyph (`×`). Counting either the
     /// other way would let the caret stop in the middle of a glyph and
     /// letters overlap.
-    pub fn measure_ambiguous(&mut self, fonts: &egui::text::Fonts, font: &egui::FontId) {
-        // The lock goes before measuring, which takes it again.
+    pub fn measure_ambiguous(
+        &mut self,
+        fonts: &mut egui::epaint::text::FontsView<'_>,
+        font: &egui::FontId,
+    ) {
         let stack = fonts
-            .lock()
-            .fonts
             .definitions()
             .families
             .get(&font.family)
@@ -246,7 +247,7 @@ pub fn render_theme(p: &Palette) -> Theme {
 
 /// Which ambiguous characters are full-width, by the advance `width` gives
 /// each: more than one and a half times a digit's.
-pub fn measured_ambiguous(width: impl Fn(char) -> f32) -> edicore_layout::AmbiguousWidth {
+pub fn measured_ambiguous(mut width: impl FnMut(char) -> f32) -> edicore_layout::AmbiguousWidth {
     let cell = width('0');
     if !(cell.is_finite() && cell > 0.0) {
         return edicore_layout::AmbiguousWidth::Half;

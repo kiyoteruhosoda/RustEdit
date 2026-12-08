@@ -125,7 +125,10 @@ fn an_untitled_tab_typed_in_and_emptied_again_is_not_unsaved() {
 }
 
 fn preedit(text: &str) -> Event {
-    Event::Ime(egui::ImeEvent::Preedit(text.to_string()))
+    Event::Ime(egui::ImeEvent::Preedit {
+        text: text.to_string(),
+        active_range_chars: None,
+    })
 }
 
 fn ime_commit(text: &str) -> Event {
@@ -177,7 +180,9 @@ fn leaving_the_window_or_tab_commits_the_composition() {
         ..RawInput::default()
     };
     let shell = &mut app.shell;
-    let _ = app.ctx.run(input, |ctx| shell.frame(ctx));
+    app.ctx
+        .run_ui(input, |ui| shell.frame(ui))
+        .drop_without_applying_deltas();
     assert_eq!(app.text().view().document().to_string(), "abc窓");
     assert_eq!(app.text().preedit(), "");
     app.frame();

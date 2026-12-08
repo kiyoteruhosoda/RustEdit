@@ -48,7 +48,7 @@ impl ShellApp {
                         };
                         let font = egui::TextStyle::Small.resolve(ui.style());
                         let measure = |s: &str| {
-                            ui.fonts(|f| {
+                            ui.fonts_mut(|f| {
                                 f.layout_no_wrap(s.to_string(), font.clone(), color)
                                     .size()
                                     .x
@@ -71,7 +71,7 @@ impl ShellApp {
                             egui::Sense::click_and_drag(),
                         );
                         tab.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &title)
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, &title)
                         });
                         if tab.hovered() {
                             ui.painter().rect_filled(
@@ -91,7 +91,7 @@ impl ShellApp {
                             },
                         );
                         job.wrap.max_rows = 1;
-                        let galley = ui.fonts(|f| f.layout_job(job));
+                        let galley = ui.fonts_mut(|f| f.layout_job(job));
                         let at = egui::pos2(
                             rect.left() + TAB_PAD,
                             rect.center().y - galley.size().y / 2.0,
@@ -157,7 +157,7 @@ impl ShellApp {
                             .unwrap_or_default();
                         let font = egui::TextStyle::Small.resolve(ui.style());
                         let name = theme::fit_width(&name, TAB_MAX_WIDTH - 2.0 * TAB_PAD, |s| {
-                            ui.fonts(|f| {
+                            ui.fonts_mut(|f| {
                                 f.layout_no_wrap(s.to_string(), font.clone(), p.ink_dim)
                                     .size()
                                     .x
@@ -234,7 +234,7 @@ impl ShellApp {
             }
             return;
         };
-        let outcome = self.outcome_at(ctx.screen_rect(), at);
+        let outcome = self.outcome_at(ctx.content_rect(), at);
         if down {
             self.show_drag_feedback(ctx, tab, at, &outcome);
             return;
@@ -311,7 +311,7 @@ impl ShellApp {
 
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new("tab_drag_feedback"),
+            egui::Id::unique("tab_drag_feedback"),
         ));
         match outcome {
             DropOutcome::Reorder { gap } => {
@@ -348,9 +348,9 @@ impl ShellApp {
         let p = Palette::current(ctx);
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new("tab_drop_target"),
+            egui::Id::unique("tab_drop_target"),
         ));
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         painter.rect_filled(screen, 0.0, theme::with_alpha(p.accent, 18));
         painter.rect_stroke(
             screen.shrink(2.0),

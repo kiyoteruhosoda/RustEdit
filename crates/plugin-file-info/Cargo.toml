@@ -10,7 +10,7 @@ workspace = true
 [dependencies]
 desk-shell = { path = "../desk-shell" }
 desk-ui = { path = "../desk-ui" }
-egui = "0.31"
+egui = "0.38"
 time = { version = "0.3.47", default-features = false, features = ["std", "local-offset"] }
 
 [target.'cfg(windows)'.dependencies.windows]

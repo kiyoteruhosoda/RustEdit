@@ -11,8 +11,8 @@ workspace = true
 RustLogView = { path = "../.." }
 desk-shell = { path = "../desk-shell" }
 desk-ui = { path = "../desk-ui" }
-eframe = "0.31"
-egui = "0.31"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
+egui = "0.38"
 rfd = "0.15"
 crossbeam-channel = "0.5"
 regex = "1"

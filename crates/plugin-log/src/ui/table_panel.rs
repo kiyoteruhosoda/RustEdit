@@ -282,7 +282,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     // Ctrl+C copies the table selection ONLY when no text widget owns the
     // keyboard — otherwise a lingering table selection hijacks copy from
     // the search field and every other text input (N-18).
-    let modifiers_copy = !ui.ctx().wants_keyboard_input()
+    let modifiers_copy = !ui.ctx().egui_wants_keyboard_input()
         && ui
             .ctx()
             .input(|i| i.key_pressed(egui::Key::C) && i.modifiers.command);
@@ -363,11 +363,11 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                             sel_muts.push(SelMutation::Set(
                                 selection_policy.on_column_click(selection, i, r_max, shift),
                             ));
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Hide column").clicked() {
                             col_muts.push(ColMutation::SetVisible(i, false));
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
 
@@ -477,13 +477,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                             line_resp.context_menu(|ui| {
                                 if ui.button("Jump to line in Log View").clicked() {
                                     jump_to = Some(line_no);
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button("Select row").clicked() {
                                     sel_muts.push(SelMutation::Set(TableSelection::row(
                                         row_idx, c_max,
                                     )));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                             });
 
@@ -520,15 +520,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                                 cell_full.context_menu(|ui| {
                                     if ui.button("Open Detail").clicked() {
                                         detail_to = Some((line_no, raw_full.clone()));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                     if ui.button("Copy cell").clicked() {
                                         copy_text = Some(text.clone());
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                     if ui.button("Copy line (raw)").clicked() {
                                         copy_text = Some(raw_full.clone());
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                     let has_sel = copy_sel.is_some();
                                     if ui
@@ -541,7 +541,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                                         if let Some(sel) = copy_sel {
                                             copy_request = Some(sel);
                                         }
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 });
 
@@ -561,7 +561,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         let mut keep_open = true;
         let mut close_clicked = false;
         egui::Window::new("Columns")
-            .id(egui::Id::new("table_columns_popup"))
+            .id(egui::Id::unique("table_columns_popup"))
             .resizable(false)
             .collapsible(false)
             .open(&mut keep_open)

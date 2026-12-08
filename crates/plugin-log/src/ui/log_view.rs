@@ -546,7 +546,7 @@ fn wrap_width_points(ui: &egui::Ui, columns: u32) -> Option<f32> {
     }
     let font_id = egui::TextStyle::Monospace.resolve(ui.style());
     // Monospace: every glyph is the same advance, so one probe is enough.
-    let char_width = ui.fonts(|f| f.glyph_width(&font_id, 'M')).max(1.0);
+    let char_width = ui.fonts_mut(|f| f.glyph_width(&font_id, 'M')).max(1.0);
     Some(char_width * columns as f32)
 }
 
@@ -622,11 +622,11 @@ pub(crate) fn attach_context_menu(
     response.context_menu(|ui| {
         if ui.button("Show full line").clicked() {
             *detail_to = Some((line_no, full_content.to_string()));
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Bookmark").clicked() {
             *bookmark_to = Some(line_no);
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Copy line").clicked() {
             let payload = if !full_content.is_empty() {
@@ -635,7 +635,7 @@ pub(crate) fn attach_context_menu(
                 plain_display.to_string()
             };
             *copy_text = Some(payload);
-            ui.close_menu();
+            ui.close();
         }
     });
 }

@@ -8,9 +8,9 @@ description = "Palette, fonts and small widgets shared by the desktop apps in th
 workspace = true
 
 [dependencies]
-egui = "0.31"
+egui = { version = "0.38", features = ["default_fonts"] }
 # Phosphor icons (MIT): the toolbar's pictures.
-egui-phosphor = "0.9"
+egui-phosphor = "0.15"
 # Reads the faces' vertical metrics to line up their baselines.
 ab_glyph = "0.2"
 

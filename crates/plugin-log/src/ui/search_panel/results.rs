@@ -148,13 +148,13 @@ impl LogSelectionPolicyView {
             for entry in &self.search_history {
                 if ui.button(entry.label()).clicked() {
                     chosen = Some(entry.clone());
-                    ui.close_menu();
+                    ui.close();
                 }
             }
             ui.separator();
             if ui.button("Clear history").clicked() {
                 clear = true;
-                ui.close_menu();
+                ui.close();
             }
         });
         if let Some(entry) = chosen {

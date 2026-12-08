@@ -75,7 +75,7 @@ pub(crate) fn spans_to_layout_job_with_badge_context(
     badge_ctx: BadgeRenderContext,
     ctx: &egui::Context,
 ) -> LayoutJob {
-    let styler = ContextualTokenStyler::new(badge_ctx, ctx.style().visuals.dark_mode);
+    let styler = ContextualTokenStyler::new(badge_ctx, ctx.global_style().visuals.dark_mode);
     if !badge_ctx.view.show_non_printable {
         let filtered: Vec<RenderSpan> = spans
             .iter()
@@ -92,7 +92,7 @@ pub(crate) fn spans_to_layout_job_with_styler(
     styler: &dyn TokenStyler,
     ctx: &egui::Context,
 ) -> LayoutJob {
-    let style = ctx.style();
+    let style = ctx.global_style();
     let mono_id = egui::TextStyle::Monospace.resolve(&style);
     let palette = theme::Palette::of(style.visuals.dark_mode);
     let default_color = palette.ink;
@@ -464,7 +464,7 @@ fn append_spans_with_bg(
     badge_ctx: BadgeRenderContext,
     ctx: &egui::Context,
 ) {
-    let style = ctx.style();
+    let style = ctx.global_style();
     let mono_id = egui::TextStyle::Monospace.resolve(&style);
     let palette = theme::Palette::of(style.visuals.dark_mode);
 
@@ -490,7 +490,7 @@ fn append_spans_with_bg(
                 }
                 let badge_bg = match priority {
                     HighlightLayerPriority::SpecialTokenOverHighlight => {
-                        let strategy: &dyn ThemeStrategy = if ctx.style().visuals.dark_mode {
+                        let strategy: &dyn ThemeStrategy = if ctx.global_style().visuals.dark_mode {
                             &DarkThemeStrategy
                         } else {
                             &LightThemeStrategy
@@ -498,7 +498,7 @@ fn append_spans_with_bg(
                         strategy.badge_bg(span_color32(color), badge_ctx.view.badge_palette)
                     }
                 };
-                let badge_fg = if ctx.style().visuals.dark_mode {
+                let badge_fg = if ctx.global_style().visuals.dark_mode {
                     DarkThemeStrategy.badge_fg()
                 } else {
                     LightThemeStrategy.badge_fg()

@@ -100,7 +100,7 @@ impl Palette {
     }
 
     pub fn current(ctx: &egui::Context) -> &'static Palette {
-        Self::of(ctx.style().visuals.dark_mode)
+        Self::of(ctx.global_style().visuals.dark_mode)
     }
 
     pub fn for_ui(ui: &egui::Ui) -> &'static Palette {
@@ -238,7 +238,7 @@ fn visuals(p: &Palette) -> egui::Visuals {
     v.hyperlink_color = p.accent;
     v.faint_bg_color = p.band;
     v.extreme_bg_color = p.ground;
-    v.code_bg_color = p.raised;
+    v.code.bg_color = p.raised;
     v.warn_fg_color = p.warn;
     v.error_fg_color = p.error;
     v.panel_fill = p.panel;
@@ -256,7 +256,8 @@ fn visuals(p: &Palette) -> egui::Visuals {
     v.window_shadow = shadow;
     v.popup_shadow = shadow;
     v.text_cursor.stroke = Stroke::new(2.0_f32, p.accent);
-    v.striped = false;
+    v.grid.striped = false;
+    v.table.striped = false;
     v
 }
 
@@ -431,7 +432,7 @@ mod tests {
         ] {
             apply(&ctx, 17.0, theme);
             assert_eq!(
-                ctx.style().visuals.dark_mode,
+                ctx.global_style().visuals.dark_mode,
                 theme == egui::ThemePreference::Dark
             );
             for t in [egui::Theme::Dark, egui::Theme::Light] {

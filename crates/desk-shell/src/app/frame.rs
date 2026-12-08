@@ -3,8 +3,9 @@
 use super::*;
 
 impl ShellApp {
-    /// One frame of the whole app: every window. `ctx` is the first window's.
-    pub fn frame(&mut self, ctx: &egui::Context) {
+    /// One frame of the whole app: every window. `ui` is the first window's.
+    pub fn frame(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         self.sync_look(ctx);
         for tab_move in std::mem::take(&mut self.tab_moves) {
             self.apply_tab_move(tab_move);
@@ -56,20 +57,19 @@ impl ShellApp {
         }
 
         self.switch_to(0);
-        self.window_frame(ctx, true);
+        self.window_frame(ui, true);
         // Without a real window system (tests), the other windows are kept
         // going but not drawn: they would land on top of the first.
         let embedded = ctx.embed_viewports();
         for i in 1..self.windows.len() {
             self.switch_to(i);
             if embedded {
-                self.window_frame(ctx, false);
+                self.window_frame(ui, false);
                 continue;
             }
             let id = self.win.id;
             let builder = self.win.builder.clone().unwrap_or_default();
-            ctx.clone()
-                .show_viewport_immediate(id, builder, |ctx, _| self.window_frame(ctx, true));
+            ctx.show_viewport_immediate(id, builder, |ui, _| self.window_frame(ui, true));
         }
         if !embedded && let Some(label) = self.drag_label.clone() {
             show_drag_label(ctx, &label);
@@ -80,7 +80,8 @@ impl ShellApp {
     /// One frame of the current window. `draw` false keeps its documents
     /// loading and its queued work going without drawing anything.
     #[expect(clippy::too_many_lines, reason = "legacy")]
-    pub(super) fn window_frame(&mut self, ctx: &egui::Context, draw: bool) {
+    pub(super) fn window_frame(&mut self, ui: &mut egui::Ui, draw: bool) {
+        let ctx = &ui.ctx().clone();
         // What its documents draw and its commands do follow its options.
         self.actions.set_window(self.win.flags.clone());
         if draw {
@@ -118,7 +119,7 @@ impl ShellApp {
             for path in ctx
                 .input(|i| i.raw.dropped_files.clone())
                 .into_iter()
-                .filter_map(|f| f.path)
+                .map(|f| f.path().to_path_buf())
             {
                 self.open_path(path, Place::Tab, ctx);
             }
@@ -148,17 +149,14 @@ impl ShellApp {
         }
 
         let salt = self.win.id;
-        egui::TopBottomPanel::top(egui::Id::new("menu_bar").with(salt))
-            .show(ctx, |ui| self.show_menu_bar(ui, ctx));
+        egui::Panel::top(("menu_bar", salt)).show(ui, |ui| self.show_menu_bar(ui, ctx));
         if self.settings.show_toolbar {
-            egui::TopBottomPanel::top(egui::Id::new("tool_bar").with(salt))
-                .show(ctx, |ui| self.show_toolbar(ui, ctx));
+            egui::Panel::top(("tool_bar", salt)).show(ui, |ui| self.show_toolbar(ui, ctx));
         }
-        egui::TopBottomPanel::top(egui::Id::new("tab_bar").with(salt))
-            .show(ctx, |ui| self.show_tabs(ui));
-        self.show_status_bar(ctx);
-        self.show_sidebar(ctx);
-        self.show_side_panel(ctx);
+        egui::Panel::top(("tab_bar", salt)).show(ui, |ui| self.show_tabs(ui));
+        self.show_status_bar(ui);
+        self.show_sidebar(ui);
+        self.show_side_panel(ui);
 
         let ground = Palette::current(ctx).ground;
         let take_focus = std::mem::take(&mut self.win.focus_document);
@@ -166,7 +164,7 @@ impl ShellApp {
         self.actions.set_context_items(self.context_items.clone());
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(ground))
-            .show(ctx, |ui| match self.win.active {
+            .show(ui, |ui| match self.win.active {
                 Some(a) if a < self.win.docs.len() => {
                     self.win.docs[a].show(ui, take_focus, &mut self.actions);
                 }

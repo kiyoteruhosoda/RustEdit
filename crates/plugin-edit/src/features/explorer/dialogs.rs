@@ -74,7 +74,7 @@ impl FileTree {
         } else {
             icons::FILE
         };
-        egui::Area::new(egui::Id::new("explorer_drag"))
+        egui::Area::new(egui::Id::unique("explorer_drag"))
             .order(egui::Order::Tooltip)
             .fixed_pos(pointer + egui::vec2(14.0, 6.0))
             .interactable(false)
@@ -93,7 +93,7 @@ impl FileTree {
         rect: egui::Rect,
     ) -> Option<Option<Click>> {
         let renaming = self.renaming.as_mut()?;
-        let id = egui::Id::new("explorer_rename");
+        let id = egui::Id::unique("explorer_rename");
         let edit = egui::TextEdit::singleline(&mut renaming.text)
             .id(id)
             .margin(egui::vec2(2.0, 0.0));
@@ -135,7 +135,7 @@ impl FileTree {
     pub(super) fn show_delete_question(&mut self, ctx: &egui::Context) -> Option<Click> {
         let entry = self.confirm_delete.clone()?;
         let mut answer = None;
-        let modal = egui::Modal::new(egui::Id::new("explorer_delete")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("explorer_delete")).show(ctx, |ui| {
             ui.set_max_width(360.0);
             let what = if entry.is_dir {
                 format!("Delete the folder “{}” and everything in it?", entry.name)

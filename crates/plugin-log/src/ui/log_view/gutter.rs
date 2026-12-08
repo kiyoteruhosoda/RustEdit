@@ -42,7 +42,7 @@ impl GutterView {
     ) -> GutterOutcome {
         let p = Palette::for_ui(ui);
         let font = egui::TextStyle::Monospace.resolve(ui.style());
-        let char_width = ui.fonts(|f| f.glyph_width(&font, '0'));
+        let char_width = ui.fonts_mut(|f| f.glyph_width(&font, '0'));
         let number_width = digits as f32 * char_width;
         let width = GUTTER_MARK_WIDTH + GUTTER_TICK_WIDTH + number_width + GUTTER_PAD;
         let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, row_height), Sense::click());

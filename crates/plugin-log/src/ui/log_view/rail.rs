@@ -85,7 +85,11 @@ impl LogView {
             );
         }
 
-        let resp = ui.interact(rect, ui.id().with("overview_rail"), Sense::click_and_drag());
+        let resp = ui.interact(
+            rect,
+            ui.scope_id().with("overview_rail"),
+            Sense::click_and_drag(),
+        );
         if let Some(pos) = resp.interact_pointer_pos()
             && (resp.clicked() || resp.dragged())
         {

@@ -81,6 +81,9 @@ fn main() -> eframe::Result<()> {
             .with_min_inner_size([720.0, 420.0])
             .with_drag_and_drop(true)
             .with_icon(icon.clone()),
+        // OpenGL, as before egui 0.34 made wgpu the default: it is what the
+        // app has always shipped with, and it runs under software GL in CI.
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

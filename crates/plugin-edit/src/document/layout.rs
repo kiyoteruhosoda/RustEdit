@@ -31,7 +31,7 @@ impl TextDocument {
         if self.view.viewport().metrics != metrics {
             self.view.set_metrics(metrics);
         }
-        ui.fonts(|fonts| self.shared.borrow_mut().measure_ambiguous(fonts, &font));
+        ui.fonts_mut(|fonts| self.shared.borrow_mut().measure_ambiguous(fonts, &font));
         let config = {
             let current = *self.view.snapshot().config();
             let shared = self.shared.borrow();

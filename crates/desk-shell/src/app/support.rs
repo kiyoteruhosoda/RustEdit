@@ -127,7 +127,7 @@ pub(super) fn pointer_note(
     detail: &str,
     color: egui::Color32,
 ) {
-    egui::Area::new(egui::Id::new("tab_drag_note").with(window))
+    egui::Area::new(egui::Id::unique("tab_drag_note").with(window))
         .order(egui::Order::Tooltip)
         .fixed_pos(at + egui::vec2(16.0, 14.0))
         .interactable(false)
@@ -159,8 +159,8 @@ pub(super) fn show_drag_label(ctx: &egui::Context, label: &DragLabel) {
     ctx.show_viewport_immediate(
         egui::ViewportId::from_hash_of("desk_shell_tab_drag_label"),
         builder,
-        move |ctx, _| {
-            let p = Palette::current(ctx);
+        move |ui, _| {
+            let p = Palette::current(ui.ctx());
             let (fill, ink, heading) = match label.outcome {
                 LabelKind::NewWindow => (p.accent, p.on_accent, "⧉  Opens in a new window"),
                 LabelKind::AddToWindow => (p.accent, p.on_accent, "＋  Adds to this window"),
@@ -172,7 +172,7 @@ pub(super) fn show_drag_label(ctx: &egui::Context, label: &DragLabel) {
                         .fill(fill)
                         .inner_margin(egui::Margin::symmetric(12, 6)),
                 )
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     ui.label(RichText::new(heading).strong().color(ink));
                     ui.label(
                         RichText::new(theme::shorten_middle(&label.title, 40))
@@ -225,9 +225,9 @@ pub(super) fn drop_overlay(ctx: &egui::Context) {
     let p = Palette::current(ctx);
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
-        egui::Id::new("file_drop_overlay"),
+        egui::Id::unique("file_drop_overlay"),
     ));
-    let screen = ctx.screen_rect();
+    let screen = ctx.content_rect();
     painter.rect_filled(screen, 0.0, theme::with_alpha(p.ground, 225));
     painter.rect_stroke(
         screen.shrink(10.0),

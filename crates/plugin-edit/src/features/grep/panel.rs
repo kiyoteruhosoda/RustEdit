@@ -39,13 +39,13 @@ impl GrepPlugin {
                             if ui.button(&past).clicked() {
                                 self.query = past;
                                 search = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                         ui.separator();
                         if ui.button("Clear history").clicked() {
                             self.history.clear();
-                            ui.close_menu();
+                            ui.close();
                         }
                     })
                     .response
@@ -149,7 +149,7 @@ impl GrepPlugin {
                         };
                         if ui.button(label).on_hover_text(hover).clicked() {
                             self.include = value.to_string();
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                     if !self.include_history.is_empty() {
@@ -157,7 +157,7 @@ impl GrepPlugin {
                         for past in self.include_history.clone() {
                             if ui.button(&past).clicked() {
                                 self.include = past;
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     }
@@ -346,7 +346,11 @@ impl GrepPlugin {
         let mut toggle = None;
         for (i, row) in rows.iter().enumerate().take(last).skip(first) {
             let rect = row_rect(i);
-            let response = ui.interact(rect, ui.id().with(("grep_row", i)), egui::Sense::click());
+            let response = ui.interact(
+                rect,
+                ui.scope_id().with(("grep_row", i)),
+                egui::Sense::click(),
+            );
             match *row {
                 ListRow::File(f) => {
                     self.paint_file_row(ui, rect, &response, f);
@@ -361,20 +365,20 @@ impl GrepPlugin {
                         .context_menu(|ui| {
                             if ui.button("Open").clicked() {
                                 cx.actions.push(Action::OpenPath(path.clone()));
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Open in new window").clicked() {
                                 cx.actions.push(Action::OpenPathInNewWindow(path.clone()));
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Copy path").clicked() {
                                 ui.ctx().copy_text(path.to_string_lossy().to_string());
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Remove from results").clicked() {
                                 toggle = None;
                                 self.results[f].hits.lines.clear();
-                                ui.close_menu();
+                                ui.close();
                             }
                         });
                 }
@@ -391,16 +395,16 @@ impl GrepPlugin {
                     response.context_menu(|ui| {
                         if ui.button("Open").clicked() {
                             self.open_result(f, l, true, cx);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Copy line").clicked() {
                             ui.ctx().copy_text(text.clone());
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Copy path and line").clicked() {
                             ui.ctx()
                                 .copy_text(format!("{}:{line_no}", path.to_string_lossy()));
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 }
@@ -472,7 +476,7 @@ impl GrepPlugin {
             job.append(&format!("  {folder}"), 0.0, format(p.ink_dim));
         }
         job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 64.0);
-        let galley = ui.fonts(|fonts| fonts.layout_job(job));
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         ui.painter().galley(
             egui::pos2(rect.left() + 18.0, mid - galley.size().y / 2.0),
             galley,
@@ -543,7 +547,7 @@ impl GrepPlugin {
             job.append(&text[at..], 0.0, plain);
         }
         job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - number_right - 12.0);
-        let galley = ui.fonts(|fonts| fonts.layout_job(job));
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         ui.painter().galley(
             egui::pos2(number_right + 8.0, mid - galley.size().y / 2.0),
             galley,

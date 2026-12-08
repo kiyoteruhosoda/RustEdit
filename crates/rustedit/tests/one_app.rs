@@ -109,14 +109,19 @@ impl App {
     }
 
     fn frame_with(&mut self, events: Vec<Event>, modifiers: Modifiers) {
+        // Since egui 0.36 the held modifiers arrive as an event, not a field.
+        let events = std::iter::once(Event::ModifiersChanged(modifiers))
+            .chain(events)
+            .collect();
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 800.0))),
-            modifiers,
             events,
             ..RawInput::default()
         };
         let shell = &mut self.shell;
-        let _ = self.ctx.run(input, |ctx| shell.frame(ctx));
+        self.ctx
+            .run_ui(input, |ui| shell.frame(ui))
+            .drop_without_applying_deltas();
     }
 
     /// The window's close button.
@@ -132,7 +137,9 @@ impl App {
             .events
             .push(egui::ViewportEvent::Close);
         let shell = &mut self.shell;
-        let _ = self.ctx.run(input, |ctx| shell.frame(ctx));
+        self.ctx
+            .run_ui(input, |ui| shell.frame(ui))
+            .drop_without_applying_deltas();
         self.frame();
     }
 
@@ -1166,13 +1173,13 @@ fn change_on_disk(path: &Path, content: &str) {
 
 fn disk_dialog_shown(app: &App) -> bool {
     app.ctx
-        .memory(|m| m.area_rect(egui::Id::new("disk_changes.dialog")))
+        .memory(|m| m.area_rect(egui::Id::unique("disk_changes.dialog")))
         .is_some()
 }
 
 fn recovery_dialog_shown(app: &App) -> bool {
     app.ctx
-        .memory(|m| m.area_rect(egui::Id::new("recovery.dialog")))
+        .memory(|m| m.area_rect(egui::Id::unique("recovery.dialog")))
         .is_some()
 }
 

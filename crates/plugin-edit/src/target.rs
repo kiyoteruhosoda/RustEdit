@@ -130,14 +130,17 @@ impl RenderTarget for EguiTarget {
         }
         let fg = style.fg.map_or(self.default_fg, color);
         let top = self.pos(origin);
-        let row_height = self.painter.ctx().fonts(|f| f.row_height(&self.font));
+        let row_height = self.painter.ctx().fonts_mut(|f| f.row_height(&self.font));
         let y = top.y + ((self.line_height as f32 - row_height) / 2.0).floor();
 
         let mut x = top.x;
         let mut piece = String::new();
         let mut piece_x = x;
         for (ch, &advance) in run.text.chars().zip(run.advances) {
-            let natural = self.painter.ctx().fonts(|f| f.glyph_width(&self.font, ch));
+            let natural = self
+                .painter
+                .ctx()
+                .fonts_mut(|f| f.glyph_width(&self.font, ch));
             let drawable = !ch.is_control();
             if drawable && (natural - advance as f32).abs() < 0.5 {
                 piece.push(ch);

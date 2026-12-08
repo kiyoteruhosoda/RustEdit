@@ -107,7 +107,8 @@ fn history_keeps_the_latest_first_without_repeats() {
 fn panel_width(ctx: &egui::Context, plugin: &mut GrepPlugin) -> f32 {
     let mut actions = Actions::default();
     let mut cx = Cx::new(&mut actions, None);
-    let _ = ctx.run(
+    let mut panel_id = None;
+    ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -115,11 +116,13 @@ fn panel_width(ctx: &egui::Context, plugin: &mut GrepPlugin) -> f32 {
             )),
             ..Default::default()
         },
-        |ctx| {
-            egui::SidePanel::right("grep_panel_test")
-                .default_width(320.0)
-                .min_width(240.0)
-                .show(ctx, |ui| {
+        |ui| {
+            // A panel's id is its salt under the parent `Ui`.
+            panel_id = Some(ui.scope_id().with("grep_panel_test"));
+            egui::Panel::right("grep_panel_test")
+                .default_size(320.0)
+                .min_size(240.0)
+                .show(ui, |ui| {
                     egui::ScrollArea::vertical()
                         .auto_shrink(false)
                         .show(ui, |ui| {
@@ -127,10 +130,12 @@ fn panel_width(ctx: &egui::Context, plugin: &mut GrepPlugin) -> f32 {
                         });
                 });
         },
-    );
-    egui::containers::panel::PanelState::load(ctx, egui::Id::new("grep_panel_test"))
+    )
+    .drop_without_applying_deltas();
+    let panel_id = panel_id.expect("the frame ran");
+    egui::containers::panel::PanelState::load(ctx, panel_id)
         .expect("the panel was drawn")
-        .rect
+        .outer_rect
         .width()
 }
 

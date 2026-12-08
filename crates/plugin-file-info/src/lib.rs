@@ -191,7 +191,7 @@ impl Plugin for FileInfoPlugin {
         let mut refresh = false;
         let mut copy = None;
         egui::Window::new("File properties")
-            .id(egui::Id::new(WINDOW_ID))
+            .id(egui::Id::unique(WINDOW_ID))
             .collapsible(false)
             .resizable(true)
             .default_width(460.0)

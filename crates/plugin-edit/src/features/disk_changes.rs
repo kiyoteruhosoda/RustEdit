@@ -122,7 +122,7 @@ impl Plugin for DiskChangesPlugin {
         };
         let mut choice = None;
         egui::Window::new("File changed on disk")
-            .id(egui::Id::new("disk_changes.dialog"))
+            .id(egui::Id::unique("disk_changes.dialog"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 96.0])
