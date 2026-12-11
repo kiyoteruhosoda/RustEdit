@@ -20,7 +20,7 @@ File メニューの「View this file as a log」「Edit this file as text」で
 |---|---|
 | 新規 / 開く / 保存 / 名前を付けて保存 | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S |
 | すべて保存（変更のあるタブを全部） | Ctrl+Alt+S |
-| タブを閉じる / 切り替える | Ctrl+W / Ctrl+Tab |
+| タブを閉じる / 切り替える | Ctrl+W・中ボタンクリック / Ctrl+Tab・Ctrl+ホイール |
 | タブの並べ替え | タブの名前を横へドラッグ |
 | タブを別のウィンドウに分ける / 戻す | タブの名前をウィンドウの外へドラッグ / 別のウィンドウの上で離す |
 | 検索 / 置換 / 次を検索 / 前を検索 | Ctrl+F / Ctrl+H / F3 / Shift+F3 |

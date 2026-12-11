@@ -311,6 +311,7 @@ impl TextDocument {
 /// The wheel's movement this frame, in points and not smoothed. egui 0.35
 /// dropped `InputState::raw_scroll_delta`; its smoothed delta also turns
 /// Shift+wheel sideways itself, which `handle_pointer` does on its own.
+/// Ctrl+wheel is left out: the shell steps through the tabs with it.
 fn raw_wheel_delta(ui: &egui::Ui) -> egui::Vec2 {
     let line = ui.ctx().options(|o| o.input_options.line_scroll_speed);
     ui.input(|i| {
@@ -318,7 +319,12 @@ fn raw_wheel_delta(ui: &egui::Ui) -> egui::Vec2 {
         i.events
             .iter()
             .fold(egui::Vec2::ZERO, |sum, event| match event {
-                egui::Event::MouseWheel { unit, delta, .. } => {
+                egui::Event::MouseWheel {
+                    unit,
+                    delta,
+                    modifiers,
+                    ..
+                } if !modifiers.command => {
                     sum + match unit {
                         egui::MouseWheelUnit::Point => *delta,
                         egui::MouseWheelUnit::Line => *delta * line,

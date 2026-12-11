@@ -138,6 +138,16 @@ impl ShellApp {
         if self.win.close_prompt.is_some() {
             return;
         }
+        // Ctrl+wheel steps through the tabs, stopping at either end.
+        let steps = wheel_tab_steps(ctx, self.win.id);
+        if steps != 0 && !self.win.palette_open && !self.win.docs.is_empty() {
+            let last = self.win.docs.len() as i32 - 1;
+            let current = self.win.active.unwrap_or(0) as i32;
+            let next = (current + steps).clamp(0, last);
+            if next != current {
+                self.set_active(Some(next as usize));
+            }
+        }
         // More modifiers first, so Ctrl+Shift+S is not taken by Ctrl+S.
         let mut chords: Vec<(Shortcut, usize)> = self
             .commands
@@ -245,5 +255,49 @@ fn save_all(app: &mut ShellApp) {
     if saved > 0 {
         let files = if saved == 1 { "file" } else { "files" };
         app.actions.info(format!("Saved {saved} {files}"));
+    }
+}
+
+/// Tabs to step for Ctrl+wheel this frame in `window`: one a notch, wheel
+/// down to the next tab. A touchpad's small movements add up to a notch,
+/// kept per window between frames.
+fn wheel_tab_steps(ctx: &egui::Context, window: egui::ViewportId) -> i32 {
+    let line = ctx.options(|o| o.input_options.line_scroll_speed).max(1.0);
+    let notches: f32 = ctx.input(|i| i.events.iter().map(|e| wheel_notches(e, line)).sum());
+    let id = egui::Id::unique("tab_wheel").with(window);
+    if notches == 0.0 {
+        // Ctrl let go: the next turn starts afresh.
+        if !ctx.input(|i| i.modifiers.command) {
+            ctx.data_mut(|d| d.remove_temp::<f32>(id));
+        }
+        return 0;
+    }
+    ctx.data_mut(|d| {
+        let held = d.get_temp_mut_or_default::<f32>(id);
+        *held += notches;
+        let steps = held.trunc();
+        *held -= steps;
+        steps as i32
+    })
+}
+
+/// Notches of one event for Ctrl+wheel: wheel down counts up.
+fn wheel_notches(event: &egui::Event, line: f32) -> f32 {
+    let egui::Event::MouseWheel {
+        unit,
+        delta,
+        modifiers,
+        ..
+    } = event
+    else {
+        return 0.0;
+    };
+    if !modifiers.command {
+        return 0.0;
+    }
+    match unit {
+        egui::MouseWheelUnit::Line => -delta.y,
+        egui::MouseWheelUnit::Point => -delta.y / line,
+        egui::MouseWheelUnit::Page => -delta.y.signum(),
     }
 }
