@@ -878,6 +878,43 @@ fn settle(app: &mut App) {
     }
 }
 
+/// A click of `button` at `pos`: pressed in one frame, released in the next.
+fn click_with(app: &mut App, pos: egui::Pos2, button: egui::PointerButton) {
+    let event = |pressed| Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    app.frame_with(vec![Event::PointerMoved(pos), event(true)], Modifiers::NONE);
+    app.frame_with(vec![event(false)], Modifiers::NONE);
+    app.frame();
+}
+
+#[test]
+fn a_middle_click_on_a_tab_closes_it() {
+    let mut app = App::new();
+    untitled(&mut app, 3);
+    settle(&mut app);
+    assert_eq!(
+        app.shell.tab_titles(0),
+        ["Untitled 1", "Untitled 2", "Untitled 3"]
+    );
+    // On the name, not the close button beside it.
+    let tab = app.shell.tab_rects()[1];
+    let on_name = egui::pos2(tab.left() + 12.0, tab.center().y);
+    click_with(&mut app, on_name, egui::PointerButton::Middle);
+    assert_eq!(app.shell.tab_titles(0), ["Untitled 1", "Untitled 3"]);
+    // The tab in front stays in front.
+    assert_eq!(app.shell.active_title().as_deref(), Some("Untitled 3"));
+
+    // A secondary click does not close one.
+    let tab = app.shell.tab_rects()[0];
+    let on_name = egui::pos2(tab.left() + 12.0, tab.center().y);
+    click_with(&mut app, on_name, egui::PointerButton::Secondary);
+    assert_eq!(app.shell.tab_titles(0), ["Untitled 1", "Untitled 3"]);
+}
+
 #[test]
 fn the_tab_in_front_scrolls_into_view_when_there_are_too_many_to_show() {
     let mut app = App::new();
