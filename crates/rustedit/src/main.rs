@@ -25,6 +25,12 @@ use desk_shell::settings::{self, Settings};
 use desk_shell::{Plugin, ShellApp, ShellConfig};
 
 const APP_NAME: &str = "RustEdit";
+/// The version shown in About: the release build sets `RUSTEDIT_VERSION`
+/// (0.4.<commit count>); a build by hand shows the crate's.
+const VERSION: &str = match option_env!("RUSTEDIT_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 /// The name the log viewer used when it was its own app.
 const OLD_APP_NAME: &str = "RustLogView";
 
@@ -94,7 +100,7 @@ fn main() -> eframe::Result<()> {
                 cc,
                 ShellConfig {
                     app_name: APP_NAME,
-                    version: env!("CARGO_PKG_VERSION"),
+                    version: VERSION,
                     plugins: all_plugins(&config_dir),
                     open_paths,
                     initial_settings: initial,

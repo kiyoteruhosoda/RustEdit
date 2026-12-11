@@ -27,6 +27,8 @@ impl ShellApp {
             .revealed
             .is_none_or(|(_, _, pending)| self.win.pending.len() > pending);
         self.win.revealed = Some(reveal_key);
+        // The wheel scrolls the row sideways, without Shift.
+        ui.style_mut().always_scroll_the_only_direction = true;
         egui::ScrollArea::horizontal()
             .id_salt("tabs_scroll")
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
