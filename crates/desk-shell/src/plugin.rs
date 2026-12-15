@@ -355,11 +355,28 @@ impl Actions {
 pub struct Shortcut {
     pub modifiers: egui::Modifiers,
     pub key: egui::Key,
+    /// Matched by where the key sits (US layout names), with the modifiers exactly as
+    /// given, instead of by the character it types. See [`Self::at_position`].
+    pub by_position: bool,
 }
 
 impl Shortcut {
     pub const fn new(modifiers: egui::Modifiers, key: egui::Key) -> Self {
-        Self { modifiers, key }
+        Self {
+            modifiers,
+            key,
+            by_position: false,
+        }
+    }
+
+    /// Match the key by its place on the keyboard, not by what it types, like Excel's
+    /// Ctrl+; and Ctrl+Shift+;. On a Japanese keyboard Shift+; types `+`, so a chord
+    /// matched by character would never see Ctrl+Shift+;. Shift must then be held exactly
+    /// as given, so Ctrl+; and Ctrl+Shift+; can be two commands.
+    #[must_use]
+    pub const fn at_position(mut self) -> Self {
+        self.by_position = true;
+        self
     }
 
     pub const fn ctrl(key: egui::Key) -> Self {

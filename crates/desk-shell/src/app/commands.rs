@@ -166,7 +166,7 @@ impl ShellApp {
         let mut fired = None;
         ctx.input_mut(|i| {
             for (chord, at) in &chords {
-                if i.consume_key(chord.modifiers, chord.key) {
+                if consume_chord(i, *chord) {
                     fired = Some(*at);
                     break;
                 }
@@ -261,6 +261,22 @@ fn save_all(app: &mut ShellApp) {
 /// Tabs to step for Ctrl+wheel this frame in `window`: one a notch, wheel
 /// down to the next tab. A touchpad's small movements add up to a notch,
 /// kept per window between frames.
+/// Take this frame's press of `chord`, if there is one.
+fn consume_chord(i: &mut egui::InputState, chord: Shortcut) -> bool {
+    if !chord.by_position {
+        return i.consume_key(chord.modifiers, chord.key);
+    }
+    let at = i.events.iter().position(|event| {
+        matches!(
+            event,
+            egui::Event::Key { key, physical_key, pressed: true, modifiers, .. }
+                if physical_key.unwrap_or(*key) == chord.key
+                    && modifiers.matches_exact(chord.modifiers)
+        )
+    });
+    at.map(|at| i.events.remove(at)).is_some()
+}
+
 fn wheel_tab_steps(ctx: &egui::Context, window: egui::ViewportId) -> i32 {
     let line = ctx.options(|o| o.input_options.line_scroll_speed).max(1.0);
     let notches: f32 = ctx.input(|i| i.events.iter().map(|e| wheel_notches(e, line)).sum());

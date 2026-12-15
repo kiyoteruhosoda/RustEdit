@@ -1,4 +1,5 @@
 pub mod active_line;
+pub mod date_time;
 pub mod disk_changes;
 pub mod edit;
 pub mod explorer;

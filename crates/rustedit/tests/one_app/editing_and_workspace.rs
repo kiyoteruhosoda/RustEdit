@@ -441,3 +441,66 @@ fn open_in_new_window_moves_an_open_tab_out_or_loads_the_file_there() {
     app.frame();
     assert_eq!(app.shell.window_count(), 3);
 }
+
+/// A key press as a Japanese keyboard sends it: `key` is what it types, `physical` where it is.
+fn press_at(app: &mut App, key: Key, physical: Key, modifiers: Modifiers) {
+    app.frame_with(
+        vec![Event::Key {
+            key,
+            physical_key: Some(physical),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }],
+        modifiers,
+    );
+}
+
+/// Excel's keys: Ctrl+; puts in the date, Ctrl+Shift+; the time, in place of the selection.
+/// On a Japanese keyboard Shift+; types `+`, which must not zoom the window instead.
+#[test]
+fn ctrl_semicolon_puts_in_the_date_and_with_shift_the_time() {
+    let mut app = App::new();
+    app.text().replace_all_text("at ");
+    app.text().select(at(0, 3), at(0, 3));
+    app.frame();
+    let text = |app: &mut App| app.text().view().document().to_string();
+
+    press_at(&mut app, Key::Semicolon, Key::Semicolon, Modifiers::COMMAND);
+    let date = text(&mut app);
+    let date = date.strip_prefix("at ").expect("after the text");
+    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    let parts: Vec<&str> = date.split('/').collect();
+    assert_eq!(parts.len(), 3, "{date:?} is not year/month/day");
+    assert!(
+        parts[0].len() == 4 && parts[1].len() == 2 && parts[2].len() == 2,
+        "{date:?}"
+    );
+    assert!(parts.iter().all(|p| digits(p)), "{date:?}");
+
+    app.type_text(" ");
+    let zoom = app.ctx.zoom_factor();
+    let ctrl_shift = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+    press_at(&mut app, Key::Plus, Key::Semicolon, ctrl_shift);
+    let all = text(&mut app);
+    let time = all.rsplit(' ').next().unwrap_or_default();
+    let (hour, minute) = time.split_once(':').expect("the time has a colon");
+    assert!(
+        hour.len() == 2 && minute.len() == 2 && digits(hour) && digits(minute),
+        "{all:?}"
+    );
+    assert!(hour < "24" && minute < "60", "{all:?}");
+    assert!(
+        (app.ctx.zoom_factor() - zoom).abs() < f32::EPSILON,
+        "Ctrl+Shift+; zoomed"
+    );
+
+    // A US keyboard: Shift+; types `:`.
+    app.press(Key::A, Modifiers::COMMAND);
+    press_at(&mut app, Key::Colon, Key::Semicolon, ctrl_shift);
+    assert_eq!(text(&mut app).len(), 5, "the time replaces the selection");
+
+    // Both are one undo step each.
+    app.press(Key::Z, Modifiers::COMMAND);
+    assert_eq!(text(&mut app), all);
+}
