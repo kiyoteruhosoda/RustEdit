@@ -85,13 +85,9 @@ impl FileTree {
             });
     }
 
-    /// The edit box of a row being renamed. `Some` once it is done with:
-    /// holding what came of it, if anything.
-    pub(super) fn show_rename_box(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: egui::Rect,
-    ) -> Option<Option<Click>> {
+    /// The edit box of a row being renamed. `Some` with what came of it,
+    /// once it is done with and something did.
+    pub(super) fn show_rename_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect) -> Option<Click> {
         let renaming = self.renaming.as_mut()?;
         let id = egui::Id::unique("explorer_rename");
         let edit = egui::TextEdit::singleline(&mut renaming.text)
@@ -122,18 +118,21 @@ impl FileTree {
         }
         let renaming = self.renaming.take()?;
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            return Some(None);
+            return None;
         }
         let from = renaming.path;
-        Some(Some(match self.rename(&from, &renaming.text) {
-            Ok(to) if to == from => return Some(None),
-            Ok(to) => Click::Renamed { from, to },
-            Err(e) => Click::Failed(e),
-        }))
+        match self.rename(&from, &renaming.text) {
+            Ok(to) if to == from => None,
+            Ok(to) => Some(Click::Renamed { from, to }),
+            Err(e) => Some(Click::Failed(e)),
+        }
     }
 
     pub(super) fn show_delete_question(&mut self, ctx: &egui::Context) -> Option<Click> {
-        let entry = self.confirm_delete.clone()?;
+        let (entry, _) = self
+            .confirm_delete
+            .clone()
+            .filter(|(_, window)| *window == ctx.viewport_id())?;
         let mut answer = None;
         let modal = egui::Modal::new(egui::Id::unique("explorer_delete")).show(ctx, |ui| {
             ui.set_max_width(360.0);

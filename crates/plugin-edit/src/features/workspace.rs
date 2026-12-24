@@ -16,6 +16,9 @@
 //! "Save As" still asks where. Files with a name are never written here: as
 //! everywhere else, only an explicit save writes them.
 //!
+//! Renaming or moving such a file in the tree gives its tab that name: from
+//! then on the tab is an ordinary file, as if saved there.
+//!
 //! Only files this plugin wrote are renamed or deleted, and only while they
 //! are as it left them: a file changed from outside is left alone.
 //!
@@ -103,6 +106,9 @@ pub struct WorkspacePlugin {
     bound: HashMap<String, Bound>,
     /// When each bound document was first seen changed since it was written.
     changed_at: HashMap<String, (u64, Instant)>,
+    /// Bound documents whose file was renamed or moved in the tree, and where
+    /// it is now: they take that name the next time the documents are at hand.
+    named: HashMap<String, PathBuf>,
     /// The tab list last written to the `.rews` file.
     written_tabs: Option<Vec<Tab>>,
     /// The folder's tree in the sidebar, made when first shown.
@@ -117,6 +123,7 @@ impl WorkspacePlugin {
             started: false,
             bound: HashMap::new(),
             changed_at: HashMap::new(),
+            named: HashMap::new(),
             written_tabs: None,
             tree: None,
         }
@@ -219,6 +226,7 @@ impl WorkspacePlugin {
         self.tree = None;
         self.bound.clear();
         self.changed_at.clear();
+        self.named.clear();
         self.written_tabs = None;
         self.shared.borrow_mut().workspace_held.clear();
     }
@@ -309,6 +317,31 @@ impl WorkspacePlugin {
             .unwrap_or_else(|| wanted.to_string())
     }
 
+    /// `from` became `to` in the tree. When it is the file an untitled tab is
+    /// kept in, that tab is to take the name; otherwise the next write would
+    /// make the old file again beside the renamed one.
+    pub fn file_renamed(&mut self, from: &Path, to: &Path) {
+        let Some(folder) = self.folder() else {
+            return;
+        };
+        let kept = self.bound.iter().find(|(_, b)| {
+            b.name.as_deref().is_some_and(|n| folder.join(n) == from)
+                // Changed from outside, it is no longer the tab's text.
+                && b.mtime.is_some()
+                && b.mtime == mtime(to)
+        });
+        let id = kept.map(|(id, _)| id.clone()).or_else(|| {
+            // Renamed again before the tab took the first name.
+            let mut waiting = self.named.iter();
+            waiting
+                .find(|(_, at)| at.as_path() == from)
+                .map(|(id, _)| id.clone())
+        });
+        if let Some(id) = id {
+            self.named.insert(id, to.to_path_buf());
+        }
+    }
+
     /// Bring one untitled tab's file up to date. `now` skips the pause.
     fn keep(&mut self, doc: &mut TextDocument, now: bool, actions: &mut Actions) {
         let Some(folder) = self.folder().map(Path::to_path_buf) else {
@@ -392,6 +425,7 @@ impl WorkspacePlugin {
     /// unless it is the very file it was saved to, or someone changed it.
     fn let_go(&mut self, id: &str, saved_to: Option<&Path>) {
         self.changed_at.remove(id);
+        self.named.remove(id);
         self.shared.borrow_mut().workspace_held.remove(id);
         let Some(bound) = self.bound.remove(id) else {
             return;
@@ -422,6 +456,16 @@ impl WorkspacePlugin {
                 continue;
             };
             let id = text_doc.recovery_id().to_string();
+            let path = match self.named.remove(&id) {
+                Some(to) if path.is_none() => match text_doc.save(Some(&to)) {
+                    Ok(()) => Some(to),
+                    Err(e) => {
+                        actions.error(format!("Could not save {}: {e}", to.display()));
+                        None
+                    }
+                },
+                _ => path,
+            };
             if let Some(path) = path {
                 if self.bound.contains_key(&id) {
                     self.let_go(&id, Some(&path));
@@ -610,7 +654,7 @@ impl Plugin for WorkspacePlugin {
                 .clicked()
             {
                 let root = tree.root().to_path_buf();
-                if let Err(e) = tree.new_folder(&root) {
+                if let Err(e) = tree.new_folder(&root, ui.ctx().viewport_id()) {
                     cx.actions.error(e);
                 }
             }
@@ -622,20 +666,24 @@ impl Plugin for WorkspacePlugin {
                 tree.collapse_all();
             }
         });
-        match tree.show(ui, active.as_deref()) {
-            Some(Click::Preview(path)) => cx.actions.push(Action::OpenPathPreview(path)),
-            Some(Click::Open(path)) => cx.actions.push(Action::OpenPath(path)),
-            Some(Click::OpenInNewWindow(path)) => {
-                cx.actions.push(Action::OpenPathInNewWindow(path));
+        for click in tree.show(ui, active.as_deref()) {
+            match click {
+                Click::Preview(path) => cx.actions.push(Action::OpenPathPreview(path)),
+                Click::Open(path) => cx.actions.push(Action::OpenPath(path)),
+                Click::OpenInNewWindow(path) => {
+                    cx.actions.push(Action::OpenPathInNewWindow(path));
+                }
+                Click::Renamed { from, to } => {
+                    self.file_renamed(&from, &to);
+                    cx.actions.push(Action::Renamed { from, to });
+                }
+                Click::Deleted(path) => cx.actions.push(Action::Deleted(path)),
+                Click::FindIn(dir) => {
+                    self.shared.borrow_mut().grep_folder = Some(dir);
+                    cx.actions.push(Action::RunCommand("grep.open".to_string()));
+                }
+                Click::Failed(message) => cx.actions.error(message),
             }
-            Some(Click::Renamed { from, to }) => cx.actions.push(Action::Renamed { from, to }),
-            Some(Click::Deleted(path)) => cx.actions.push(Action::Deleted(path)),
-            Some(Click::FindIn(dir)) => {
-                self.shared.borrow_mut().grep_folder = Some(dir);
-                cx.actions.push(Action::RunCommand("grep.open".to_string()));
-            }
-            Some(Click::Failed(message)) => cx.actions.error(message),
-            None => {}
         }
     }
 
@@ -675,6 +723,9 @@ impl Plugin for WorkspacePlugin {
             return None;
         }
         let id = doc.recovery_id().to_string();
+        if let Some(to) = self.named.get(&id) {
+            return Some(to.clone());
+        }
         let bound = self.bound.get(&id);
         // The name the tab shows now, not the one of the last write: the
         // first line may have changed since, within the pause before the

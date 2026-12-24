@@ -17,7 +17,9 @@
 //! starts as "New folder" with its name ready to type over. Find in folder…
 //! (folders, and below the rows for the workspace folder) opens Find in
 //! files there. Tabs showing a renamed file follow it; tabs showing a
-//! deleted one close, unless they have unsaved changes.
+//! deleted one close, unless they have unsaved changes. Every window shows
+//! the same tree, but the name box and the delete question only show in the
+//! window they were asked for in.
 //!
 //! A file or folder dragged onto a folder moves into it; dropped on a file,
 //! it moves into that file's folder, and below the rows, into the workspace
@@ -86,6 +88,17 @@ pub enum Click {
     Failed(String),
 }
 
+impl Click {
+    /// The same click once `from` has become `to`.
+    fn after_move(self, from: &Path, to: &Path) -> Self {
+        match self {
+            Self::Preview(path) => Self::Preview(moved_path(path, from, to)),
+            Self::Open(path) => Self::Open(moved_path(path, from, to)),
+            other => other,
+        }
+    }
+}
+
 /// The drag-and-drop payload: a file or folder of the tree being dragged.
 #[derive(Clone, Debug)]
 struct Dragged(Entry);
@@ -93,6 +106,9 @@ struct Dragged(Entry);
 /// A name being typed in place of a row's.
 struct Renaming {
     path: PathBuf,
+    /// The window it was asked for in: only there does the edit box show, as
+    /// each window has a keyboard focus of its own.
+    window: egui::ViewportId,
     text: String,
     /// The edit box has not shown yet: it takes the focus and selects the
     /// name without its extension when it does.
@@ -113,8 +129,8 @@ pub struct FileTree {
     /// Scroll this row into view when it next shows.
     reveal: Option<PathBuf>,
     renaming: Option<Renaming>,
-    /// Asking whether to delete this.
-    confirm_delete: Option<Entry>,
+    /// Asking whether to delete this, in this window.
+    confirm_delete: Option<(Entry, egui::ViewportId)>,
     /// While dragging: the closed folder held over, and since when.
     spring: Option<(PathBuf, Instant)>,
 }
@@ -161,39 +177,44 @@ impl FileTree {
 
     /// Make a folder in `parent` (the workspace folder, or one in it), named
     /// "New folder" or, when taken, "New folder 2" and so on. It shows with
-    /// its name ready to type over.
-    pub fn new_folder(&mut self, parent: &Path) -> Result<PathBuf, String> {
+    /// its name ready to type over in `window`.
+    pub fn new_folder(
+        &mut self,
+        parent: &Path,
+        window: egui::ViewportId,
+    ) -> Result<PathBuf, String> {
         let dir = make_new_folder(parent)?;
         if parent != self.root {
             self.expanded.insert(parent.to_path_buf());
         }
         self.refresh();
         self.reveal(&dir);
-        self.start_rename(&dir);
+        self.start_rename(&dir, window);
         Ok(dir)
     }
 
-    /// Start typing a new name for `path` in its row.
-    pub fn start_rename(&mut self, path: &Path) {
+    /// Start typing a new name for `path` in its row in `window`.
+    pub fn start_rename(&mut self, path: &Path, window: egui::ViewportId) {
         let text = path
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         self.renaming = Some(Renaming {
             path: path.to_path_buf(),
+            window,
             text,
             fresh: true,
         });
     }
 
-    /// Ask whether to delete `entry`.
-    pub fn ask_delete(&mut self, entry: Entry) {
-        self.confirm_delete = Some(entry);
+    /// Ask in `window` whether to delete `entry`.
+    pub fn ask_delete(&mut self, entry: Entry, window: egui::ViewportId) {
+        self.confirm_delete = Some((entry, window));
     }
 
     /// What is waiting to be deleted, if the question is showing.
     pub fn asking_to_delete(&self) -> Option<&Path> {
-        self.confirm_delete.as_ref().map(|e| e.path.as_path())
+        self.confirm_delete.as_ref().map(|(e, _)| e.path.as_path())
     }
 
     /// Rename `from` to `name` in the same folder, keeping the tree as it
@@ -233,12 +254,7 @@ impl FileTree {
             .collect();
         for old in moved {
             self.expanded.remove(&old);
-            let rest = old.strip_prefix(from).unwrap_or(Path::new(""));
-            self.expanded.insert(if rest.as_os_str().is_empty() {
-                to.to_path_buf()
-            } else {
-                to.join(rest)
-            });
+            self.expanded.insert(moved_path(old, from, to));
         }
     }
 
@@ -317,14 +333,17 @@ impl FileTree {
     }
 
     /// Draw the tree. `active` is the file of the tab in front, marked in
-    /// the tree.
+    /// the tree. Returns what was done, in the order to act on it: a click on
+    /// another row also ends typing a name, so one frame can bring both.
     #[expect(clippy::too_many_lines, reason = "legacy")]
-    pub fn show(&mut self, ui: &mut egui::Ui, active: Option<&Path>) -> Option<Click> {
+    pub fn show(&mut self, ui: &mut egui::Ui, active: Option<&Path>) -> Vec<Click> {
+        let window = ui.ctx().viewport_id();
         let p = Palette::for_ui(ui);
         let font = egui::TextStyle::Body.resolve(ui.style());
         let row_height = ui.spacing().interact_size.y;
-        let mut click = None;
-        let mut toggle = None;
+        let mut click: Option<Click> = None;
+        let mut renamed: Option<Click> = None;
+        let mut toggle: Option<PathBuf> = None;
         let mut new_folder_in: Option<PathBuf> = None;
         let dragged = egui::DragAndDrop::payload::<Dragged>(ui.ctx()).map(|d| d.0.clone());
         // The folder a drop would land in, and the row held over.
@@ -343,7 +362,7 @@ impl FileTree {
             let editing = self
                 .renaming
                 .as_ref()
-                .is_some_and(|r| r.path == row.entry.path);
+                .is_some_and(|r| r.window == window && r.path == row.entry.path);
             let sense = if editing {
                 egui::Sense::click()
             } else {
@@ -412,9 +431,7 @@ impl FileTree {
                     egui::pos2(x - 2.0, rect.top()),
                     egui::pos2(rect.right() - 2.0, rect.bottom()),
                 );
-                if let Some(done) = self.show_rename_box(ui, name_rect) {
-                    click = done.or(click);
-                }
+                renamed = self.show_rename_box(ui, name_rect);
             } else {
                 let name = theme::fit_width(&row.entry.name, room, |s| {
                     ui.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), ink).size().x)
@@ -461,11 +478,11 @@ impl FileTree {
                 }
                 ui.separator();
                 if ui.button("Rename…").clicked() {
-                    self.start_rename(&row.entry.path);
+                    self.start_rename(&row.entry.path, window);
                     ui.close();
                 }
                 if ui.button("Delete").clicked() {
-                    self.ask_delete(row.entry.clone());
+                    self.ask_delete(row.entry.clone(), window);
                     ui.close();
                 }
             });
@@ -563,11 +580,16 @@ impl FileTree {
         {
             self.renaming = None;
         }
+        // The row clicked may be inside the folder that click renamed.
+        if let Some(Click::Renamed { from, to }) = &renamed {
+            toggle = toggle.map(|dir| moved_path(dir, from, to));
+            click = click.map(|c| c.after_move(from, to));
+        }
         if let Some(dir) = toggle {
             self.toggle(&dir);
         }
         if let Some(parent) = new_folder_in
-            && let Err(e) = self.new_folder(&parent)
+            && let Err(e) = self.new_folder(&parent, window)
         {
             click = Some(Click::Failed(e));
         }
@@ -589,7 +611,17 @@ impl FileTree {
                 }
             }
         }
-        click
+        renamed.into_iter().chain(click).collect()
+    }
+}
+
+/// Where `path` is once `from` has become `to`: the same place, unless it is
+/// `from` or inside it.
+fn moved_path(path: PathBuf, from: &Path, to: &Path) -> PathBuf {
+    match path.strip_prefix(from) {
+        Ok(rest) if rest.as_os_str().is_empty() => to.to_path_buf(),
+        Ok(rest) => to.join(rest),
+        Err(_) => path,
     }
 }
 

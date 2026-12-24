@@ -1,5 +1,7 @@
 use super::*;
 
+const ROOT: egui::ViewportId = egui::ViewportId::ROOT;
+
 fn names(rows: &[Row]) -> Vec<String> {
     rows.iter()
         .map(|r| format!("{}{}", "  ".repeat(r.depth), r.entry.name))
@@ -126,10 +128,10 @@ fn a_new_folder_takes_a_free_name_and_waits_for_its_real_one() {
     let dir = folder();
     let mut tree = FileTree::new(dir.path());
     tree.hide(dir.path().join("work.rews"));
-    let first = tree.new_folder(dir.path()).unwrap();
+    let first = tree.new_folder(dir.path(), ROOT).unwrap();
     assert_eq!(first, dir.path().join("New folder"));
     assert!(first.is_dir());
-    let second = tree.new_folder(dir.path()).unwrap();
+    let second = tree.new_folder(dir.path(), ROOT).unwrap();
     assert_eq!(second, dir.path().join("New folder 2"));
     assert_eq!(
         names(&tree.rows()),
@@ -144,7 +146,7 @@ fn a_new_folder_inside_a_closed_folder_opens_it() {
     let dir = folder();
     let mut tree = FileTree::new(dir.path());
     let notes = dir.path().join("notes");
-    let made = tree.new_folder(&notes).unwrap();
+    let made = tree.new_folder(&notes, ROOT).unwrap();
     assert_eq!(made, notes.join("New folder"));
     assert!(tree.is_expanded(&notes));
     assert!(names(&tree.rows()).contains(&"  New folder".to_string()));
@@ -239,7 +241,7 @@ fn moving_refuses_itself_its_own_folders_and_a_name_taken() {
 }
 
 /// Runs the tree in a bare window for one frame of `events`.
-fn frame(ctx: &egui::Context, tree: &mut FileTree, events: Vec<egui::Event>) -> Option<Click> {
+fn frame(ctx: &egui::Context, tree: &mut FileTree, events: Vec<egui::Event>) -> Vec<Click> {
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -248,14 +250,14 @@ fn frame(ctx: &egui::Context, tree: &mut FileTree, events: Vec<egui::Event>) -> 
         events,
         ..Default::default()
     };
-    let mut click = None;
+    let mut clicks = Vec::new();
     ctx.run_ui(input, |ui| {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show(ui, |ui| click = tree.show(ui, None));
+            .show(ui, |ui| clicks = tree.show(ui, None));
     })
     .drop_without_applying_deltas();
-    click
+    clicks
 }
 
 /// Drags with the mouse from `from` to `to`, a few frames on the way,
@@ -368,4 +370,145 @@ fn dragging_a_folder_into_itself_or_where_it_is_does_nothing() {
         names(&tree.rows()),
         ["notes", "  old", "  today.txt", "A.txt", "b.txt"]
     );
+}
+
+/// A click of the main button at `pos`, and what the tree said to it.
+fn click_at(ctx: &egui::Context, tree: &mut FileTree, pos: egui::Pos2) -> Vec<Click> {
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let mut said = frame(ctx, tree, vec![egui::Event::PointerMoved(pos)]);
+    said.extend(frame(ctx, tree, vec![button(true)]));
+    said.extend(frame(ctx, tree, vec![button(false)]));
+    said.extend(frame(ctx, tree, vec![]));
+    said
+}
+
+fn typed(text: &str) -> Vec<egui::Event> {
+    vec![egui::Event::Text(text.to_string())]
+}
+
+fn key(key: egui::Key) -> Vec<egui::Event> {
+    vec![egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]
+}
+
+/// The tree of `folder()` drawn once: notes, A.txt, b.txt.
+fn drawn(root: &Path) -> (egui::Context, FileTree) {
+    let mut tree = FileTree::new(root);
+    tree.hide(root.join("work.rews"));
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut tree, vec![]);
+    (ctx, tree)
+}
+
+#[test]
+fn typing_replaces_the_name_but_not_the_extension_and_enter_renames() {
+    let dir = folder();
+    let root = dir.path();
+    let (ctx, mut tree) = drawn(root);
+    tree.start_rename(&root.join("b.txt"), ROOT);
+    frame(&ctx, &mut tree, vec![]);
+    frame(&ctx, &mut tree, typed("memo"));
+    let said = frame(&ctx, &mut tree, key(egui::Key::Enter));
+    assert_eq!(
+        said,
+        [Click::Renamed {
+            from: root.join("b.txt"),
+            to: root.join("memo.txt"),
+        }]
+    );
+    assert!(root.join("memo.txt").exists());
+    assert!(!root.join("b.txt").exists());
+}
+
+#[test]
+fn escape_leaves_the_name_as_it_was() {
+    let dir = folder();
+    let root = dir.path();
+    let (ctx, mut tree) = drawn(root);
+    tree.start_rename(&root.join("b.txt"), ROOT);
+    frame(&ctx, &mut tree, vec![]);
+    frame(&ctx, &mut tree, typed("memo"));
+    assert!(frame(&ctx, &mut tree, key(egui::Key::Escape)).is_empty());
+    assert!(root.join("b.txt").exists());
+    assert!(tree.renaming.is_none());
+}
+
+/// Renames row `from` to `name` by clicking row `row`, and what the tree said.
+fn rename_by_clicking(tree: &mut FileTree, from: &Path, name: &str, row: usize) -> Vec<Click> {
+    let ctx = egui::Context::default();
+    frame(&ctx, tree, vec![]);
+    tree.start_rename(from, ROOT);
+    frame(&ctx, tree, vec![]);
+    frame(&ctx, tree, typed(name));
+    click_at(&ctx, tree, row_at(&ctx, row))
+}
+
+#[test]
+fn clicking_another_file_renames_and_opens_that_file() {
+    // The row clicked is drawn after the name box, then before it.
+    for (from, row, clicked) in [("A.txt", 2, "b.txt"), ("b.txt", 1, "A.txt")] {
+        let dir = folder();
+        let root = dir.path();
+        let (_, mut tree) = drawn(root);
+        let said = rename_by_clicking(&mut tree, &root.join(from), "memo", row);
+        assert_eq!(
+            said,
+            [
+                Click::Renamed {
+                    from: root.join(from),
+                    to: root.join("memo.txt"),
+                },
+                Click::Preview(root.join(clicked)),
+            ]
+        );
+        assert!(root.join("memo.txt").exists());
+    }
+}
+
+#[test]
+fn clicking_a_file_in_the_folder_being_renamed_opens_it_from_the_new_place() {
+    let dir = folder();
+    let root = dir.path();
+    let (_, mut tree) = drawn(root);
+    let notes = root.join("notes");
+    tree.toggle(&notes);
+    // notes, old, today.txt
+    let said = rename_by_clicking(&mut tree, &notes, "memo", 2);
+    assert_eq!(
+        said,
+        [
+            Click::Renamed {
+                from: notes,
+                to: root.join("memo"),
+            },
+            Click::Preview(root.join("memo/today.txt")),
+        ]
+    );
+}
+
+#[test]
+fn a_name_is_only_typed_in_the_window_it_was_asked_for_in() {
+    let dir = folder();
+    let root = dir.path();
+    let (ctx, mut tree) = drawn(root);
+    let other = egui::ViewportId::from_hash_of("other window");
+    tree.start_rename(&root.join("b.txt"), other);
+    frame(&ctx, &mut tree, vec![]);
+    // This window neither takes the keyboard nor uses up the box's first frame.
+    assert_eq!(ctx.memory(|m| m.focused()), None);
+    assert!(tree.renaming.as_ref().is_some_and(|r| r.fresh));
+
+    tree.start_rename(&root.join("b.txt"), ROOT);
+    frame(&ctx, &mut tree, vec![]);
+    assert!(ctx.memory(|m| m.focused()).is_some());
 }

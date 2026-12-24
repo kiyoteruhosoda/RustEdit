@@ -363,3 +363,61 @@ fn save_asks_where_for_an_empty_tab_or_without_a_workspace() {
     let mut doc = untitled(&shared, 2, "report");
     assert_eq!(none.save_path(doc.as_mut()), None);
 }
+
+/// Renames `from` to `to` on disk and tells the workspace, as the tree does.
+fn rename_in_tree(plugin: &mut WorkspacePlugin, from: &Path, to: &Path) {
+    std::fs::rename(from, to).unwrap();
+    plugin.file_renamed(from, to);
+}
+
+#[test]
+fn renaming_a_kept_file_gives_its_tab_that_name() {
+    let (_tmp, dir, shared, mut plugin) = workspace();
+    let mut docs = vec![untitled(&shared, 1, "draft")];
+    plugin.on_shutdown(&mut docs);
+    let (old, new) = (dir.join("draft.txt"), dir.join("memo.txt"));
+    rename_in_tree(&mut plugin, &old, &new);
+    let mut actions = Actions::default();
+    plugin.on_documents(&mut docs, &mut actions);
+    assert_eq!(docs[0].path(), Some(new.as_path()));
+    assert_eq!(docs[0].title(), "memo.txt");
+    assert!(!docs[0].is_dirty());
+
+    // The old file does not come back with the next change.
+    text_of(&mut docs[0]).replace_all_text("draft, longer");
+    plugin.on_shutdown(&mut docs);
+    assert!(!old.exists());
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), "draft");
+    assert!(docs[0].is_dirty());
+    let listed = WorkspaceFile::load(&rews(&dir)).unwrap();
+    assert_eq!(listed.tabs, vec![Tab::File(new)]);
+}
+
+#[test]
+fn text_typed_just_before_the_rename_is_in_the_renamed_file() {
+    let (_tmp, dir, shared, mut plugin) = workspace();
+    let mut docs = vec![untitled(&shared, 1, "draft")];
+    plugin.on_shutdown(&mut docs);
+    text_of(&mut docs[0]).replace_all_text("draft and more");
+    let new = dir.join("memo.txt");
+    rename_in_tree(&mut plugin, &dir.join("draft.txt"), &new);
+    // Saving before the tab took the name goes to the renamed file too.
+    assert_eq!(plugin.save_path(docs[0].as_mut()), Some(new.clone()));
+    plugin.on_shutdown(&mut docs);
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), "draft and more");
+    assert!(!dir.join("draft.txt").exists());
+}
+
+#[test]
+fn renaming_a_kept_file_changed_from_outside_leaves_the_tab_untitled() {
+    let (_tmp, dir, shared, mut plugin) = workspace();
+    let mut docs = vec![untitled(&shared, 1, "draft")];
+    plugin.on_shutdown(&mut docs);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(dir.join("draft.txt"), "someone else's").unwrap();
+    let new = dir.join("memo.txt");
+    rename_in_tree(&mut plugin, &dir.join("draft.txt"), &new);
+    plugin.on_shutdown(&mut docs);
+    assert!(docs[0].path().is_none());
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), "someone else's");
+}
