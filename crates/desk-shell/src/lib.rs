@@ -18,6 +18,7 @@
 )]
 
 pub mod app;
+pub mod flight;
 pub mod ime;
 pub mod instance;
 pub mod menu;

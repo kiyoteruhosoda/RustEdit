@@ -1382,5 +1382,7 @@ fn tab_width_follows_its_name_up_to_a_cap() {
 mod editing_and_workspace;
 #[path = "one_app/tab_mouse.rs"]
 mod tab_mouse;
+#[path = "one_app/toolbar_flight.rs"]
+mod toolbar_flight;
 #[path = "one_app/tree_rename.rs"]
 mod tree_rename;

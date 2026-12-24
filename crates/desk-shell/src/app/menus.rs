@@ -1,6 +1,7 @@
 //! The menu bar and the toolbar.
 
 use super::*;
+use crate::flight;
 
 impl ShellApp {
     // ---- menus ----------------------------------------------------------
@@ -180,7 +181,12 @@ impl ShellApp {
                 last_menu = top;
                 let (enabled, checked) = self.command_state(index);
                 let enabled = enabled && self.command_visible[index];
+                let flying = spec.icon.zip(flight::progress(ui.ctx(), &spec.id));
                 let face = match spec.icon {
+                    // The button keeps its size while its icon is on its way.
+                    Some(icon) if flying.is_some() => egui::RichText::new(icon)
+                        .size(17.0)
+                        .color(egui::Color32::TRANSPARENT),
                     Some(icon) => egui::RichText::new(icon).size(17.0),
                     None => egui::RichText::new(spec.title.trim_end_matches('…')),
                 };
@@ -215,6 +221,9 @@ impl ShellApp {
                         egui::CornerRadius::same(3),
                         p.accent.gamma_multiply(0.25),
                     );
+                }
+                if let Some((icon, t)) = flying {
+                    flight::paint(ui, response.rect, icon, t);
                 }
                 if response.clicked() {
                     run = Some(spec.id.clone());
